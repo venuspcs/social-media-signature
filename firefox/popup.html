@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Social Media Signature Tool</title>
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="header">
+        <img src="icons/icon32.png" width="32" height="32" alt="" />
+        <div>
+          <h1>Signature</h1>
+          <p class="lede" id="current-site">Signature is added when you post.</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="spread">
+          <label class="toggle">
+            <input id="global-enabled" type="checkbox" />
+            <span>
+              <strong>Extension on</strong>
+              <small class="hint">Checked sites get the signature at submit time.</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Sites</h2>
+        <p class="hint">Only checked sites are signed. Unchecked sites post exactly what you type.</p>
+        <div id="site-list"></div>
+        <p id="custom-empty" class="hint">Extra sites you add in options show up here.</p>
+      </section>
+
+      <section class="card">
+        <label class="field">
+          <span>Signature</span>
+          <textarea id="signature" rows="4" placeholder="Your name, a short sign-off, or a link"></textarea>
+        </label>
+        <p id="empty-note" class="banner">Write a signature and it will be appended the next time you post on a checked site.</p>
+      </section>
+
+      <div class="footer">
+        <p class="status" id="status" aria-live="polite"></p>
+        <button id="open-options" class="solid" type="button">Options</button>
+      </div>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

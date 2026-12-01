@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Social Media Signature Tool options</title>
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <img src="icons/icon48.png" width="48" height="48" alt="" />
+        <div>
+          <h1>Social Media Signature Tool</h1>
+          <p class="lede">Your signature is added when you press the site’s post button, or when you use that site’s submit shortcut. Opening a composer leaves the text alone.</p>
+        </div>
+      </header>
+
+      <p id="load-error" class="banner error hidden"></p>
+
+      <section class="card">
+        <label class="toggle">
+          <input id="global-enabled" type="checkbox" />
+          <span>
+            <strong>Extension on</strong>
+            <span class="hint">The master switch. Checked sites below are the only places a signature is added.</span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="spread">
+          <h2>Sites</h2>
+          <span class="actions">
+            <button type="button" class="ghost" id="select-all">Select all</button>
+            <button type="button" class="ghost" id="select-none">Clear all</button>
+          </span>
+        </div>
+        <p class="hint">Uncheck a site to post there with no signature. Expand a row to give that site its own text.</p>
+        <div id="site-list"></div>
+      </section>
+
+      <section class="card">
+        <h2>Signature</h2>
+        <label class="field">
+          <span>Text added to the end of the post</span>
+          <textarea id="signature" rows="5" placeholder="Your name, a short sign-off, or a link"></textarea>
+        </label>
+        <p class="hint">Links stay as plain text, so the site can turn them into links. Stored only in your browser’s sync storage, up to 1,500 characters.</p>
+        <label class="field">
+          <span>Separator</span>
+          <select id="separator">
+            <option value="blank-line">Blank line</option>
+            <option value="em-dash">Em dash ( — )</option>
+            <option value="newline">Single new line</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <label class="field" id="custom-separator-field">
+          <span>Custom separator</span>
+          <input id="custom-separator" type="text" maxlength="40" />
+        </label>
+        <p class="hint">Preview</p>
+        <div id="preview" class="preview"></div>
+      </section>
+
+      <section class="card grid-2">
+        <div>
+          <h2>Which posts</h2>
+          <div class="choices" id="reply-policy">
+            <label><input type="radio" name="reply" value="all" /> Posts, comments, and replies</label>
+            <label><input type="radio" name="reply" value="skip-replies" /> Skip replies and comments</label>
+            <label><input type="radio" name="reply" value="replies-only" /> Replies and comments only</label>
+          </div>
+        </div>
+        <div>
+          <h2>Length</h2>
+          <div class="choices" id="length-policy">
+            <label><input type="radio" name="length" value="warn" /> Add it, and warn if the post looks too long</label>
+            <label><input type="radio" name="length" value="trim" /> Trim the signature so the post fits</label>
+            <label><input type="radio" name="length" value="skip" /> Skip the signature if the post would be too long</label>
+          </div>
+          <p class="hint">X’s standard limit is 280. The warning still adds the signature, so Premium posts are not blocked.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Manual shortcut</h2>
+        <label class="toggle">
+          <input id="manual" type="checkbox" />
+          <span>
+            <strong>Alt+Shift+S inserts without posting</strong>
+            <span class="hint">Off by default. While this is off, the shortcut does nothing. Change the keys in your browser’s extension shortcut settings.</span>
+          </span>
+        </label>
+        <label class="toggle" style="margin-top: 12px">
+          <input id="debug" type="checkbox" />
+          <span>
+            <strong>Debug log</strong>
+            <span class="hint">Off by default. When on, the page console shows which adapter matched, the composer, the button, and whether the text matched. It does not print the text of your post.</span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Add a site</h2>
+        <p class="hint">The browser will ask permission for that domain only. The extension then watches its post, reply, and comment buttons. Enter stays a new line unless you say that site submits with Enter. Ctrl or Cmd+Enter always counts as submit.</p>
+        <div id="custom-list"></div>
+        <p id="custom-empty" class="hint">No extra sites yet.</p>
+        <div class="grid-2">
+          <label class="field">
+            <span>Domain</span>
+            <input id="custom-host" type="text" placeholder="example.com" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Character limit (optional)</span>
+            <input id="custom-limit" type="number" min="1" step="1" placeholder="No limit" />
+          </label>
+        </div>
+        <label class="toggle" style="margin-top: 10px">
+          <input id="custom-enter" type="checkbox" />
+          <span>Enter submits on this site. Leave unchecked when Enter starts a new line.</span>
+        </label>
+        <div class="actions">
+          <button id="add-site" class="solid" type="button">Add site</button>
+        </div>
+        <p id="add-status" class="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card privacy">
+        <h2>Privacy</h2>
+        <p>The signature and these switches stay in browser sync storage. If you are signed into the browser, the browser vendor may sync that storage between your devices. This extension does not run a server, send analytics, or read posts for any other purpose.</p>
+        <p>Post text is read on your device at the moment you submit, so the signature is not added twice and so length limits can be respected. It is not saved.</p>
+        <p id="save-status" class="status" aria-live="polite"></p>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

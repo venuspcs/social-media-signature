@@ -1,0 +1,5 @@
+body { width: 360px; }
+.wrap { max-height: 560px; overflow: auto; }
+h1 { font-size: 18px; }
+textarea { min-height: 72px; }
+.footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }

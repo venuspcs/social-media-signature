@@ -1,0 +1,96 @@
+{
+  "manifest_version": 3,
+  "name": "Social Media Signature Tool",
+  "version": "1.1.1",
+  "description": "Appends your signature when you post, comment, or reply on the social sites you select.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "*://x.com/*",
+    "*://*.x.com/*",
+    "*://twitter.com/*",
+    "*://*.twitter.com/*",
+    "*://nextdoor.com/*",
+    "*://*.nextdoor.com/*",
+    "*://pickax.com/*",
+    "*://*.pickax.com/*",
+    "*://pickax.app/*",
+    "*://*.pickax.app/*"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "action": {
+    "default_title": "Social Media Signature Tool",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "insert-signature": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Insert the signature without posting. Does nothing until enabled in options."
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://x.com/*",
+        "*://*.x.com/*",
+        "*://twitter.com/*",
+        "*://*.twitter.com/*",
+        "*://nextdoor.com/*",
+        "*://*.nextdoor.com/*",
+        "*://pickax.com/*",
+        "*://*.pickax.com/*",
+        "*://pickax.app/*",
+        "*://*.pickax.app/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "social-media-signature@veteranprepper",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "author": "Richard Dennis Colbert Jr.",
+  "homepage_url": "https://github.com/venuspcs/social-media-signature"
+}
