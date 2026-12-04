@@ -1,6 +1,6 @@
 # Social Media Signature Tool (Chromium)
 
-Version 1.2.1. This folder is the Chrome, Edge, Brave, Opera, and Vivaldi package.
+Version 1.2.2. This folder is the Chrome, Edge, Brave, Opera, and Vivaldi package.
 
 To install, keep this folder somewhere permanent, open `chrome://extensions` (or `edge://extensions` / `brave://extensions`), turn on Developer mode, and choose **Load unpacked**. Then open the toolbar popup and write your signature. The badge shows ON or OFF.
 

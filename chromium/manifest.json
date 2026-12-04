@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Social Media Signature Tool",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Appends your signature when you post, comment, or reply on the social sites you select.",
   "permissions": [
     "storage",

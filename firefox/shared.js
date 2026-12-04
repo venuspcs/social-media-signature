@@ -3,7 +3,7 @@
    Classic script: content pages, options, popup, and importScripts() in the
    Chromium service worker all see globalThis.SMS. */
 (function (root) {
-  var VERSION = "1.2.1";
+  var VERSION = "1.2.2";
   var SETTINGS_KEY = "settings";
   var LOCAL_SIGNATURES_KEY = "sms-signatures";
   var SIGNATURE_MAX = 1500;
@@ -13,7 +13,7 @@
   var REPLY_POLICIES = ["all", "skip-replies", "replies-only"];
   var APPLY_WHENS = ["off", "posts", "replies", "both"];
   var CUSTOM_APPLY = ["off", "posts", "replies", "both", "inherit"];
-  var OPT_IN_OFF = { facebook: true, truthsocial: true };
+  var OPT_IN_OFF = {};
 
   var SITES = [
     {
@@ -67,7 +67,7 @@
       blurb: "Posts and replies on truthsocial.com. Direct messages are skipped.",
       hosts: ["truthsocial.com"],
       matches: ["*://truthsocial.com/*", "*://*.truthsocial.com/*"],
-      limitNote: "No character cap is assumed. If the composer shows a limit, that limit is used.",
+      limitNote: "Posts are limited to about 1,000 characters. If the composer shows a different limit, that limit is used.",
       applyBothLabel: "Posts and replies"
     }
   ];
@@ -504,17 +504,22 @@
   /* Judge what the editor holds after an insertion, ignoring every kind of
      whitespace and invisible characters, because rich editors re-render the
      same words with different line structure.
-       match      the original text plus the signature, nothing else
+       match      the original text plus the signature, with its line breaks
+       flat       all the words are there but the line breaks are wrong
        unchanged  exactly the original text (the insertion did nothing)
        preserved  the original text is still there, but extra or odd content
        lost       some of the original text is gone */
+  function invisibleFree(value) {
+    return String(value || "").replace(/[\u200b-\u200d\ufeff]/g, "");
+  }
+
   function judgeInsertion(actual, original, insertion, signature) {
-    if (textMatchesPlan(actual, original, insertion)) return "match";
+    if (textMatchesPlan(invisibleFree(actual), invisibleFree(original), invisibleFree(insertion))) return "match";
     var got = squash(actual);
     var orig = squash(original);
     var sig = squash(signature || insertion);
     if (got === orig) return "unchanged";
-    if (sig && got === orig + sig) return "match";
+    if (sig && got === orig + sig) return "flat";
     if (!orig) return "lost";
     if (got.indexOf(orig) >= 0) return "preserved";
     return "lost";

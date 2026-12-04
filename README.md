@@ -1,6 +1,6 @@
 # Social Media Signature Tool
 
-A free browser extension that adds a short signature when you post, comment, or reply. You write the signature once. The extension adds it at the end when you send the post. Version 1.2.1.
+A free browser extension that adds a short signature when you post, comment, or reply. You write the signature once. The extension adds it at the end when you send the post. Version 1.2.2.
 
 It is free to use. Nothing is collected. Your signature stays in the browser.
 
@@ -39,12 +39,12 @@ The toolbar icon shows a badge, **ON** or **OFF**. That matches the master switc
 
 ## Download
 
-Pick the zip that matches your browser. Version 1.2.1 is packaged as `social-signature-chromium-1.2.1.zip` and `social-signature-firefox-1.2.1.zip`. The intended GitHub release tag is `v1.2.1`. That release is not published yet. Until it is, load the `chromium/` or `firefox/` folder from this repository, or the 1.2.1 zip attached to the pull request that introduces this version.
+Pick the zip that matches your browser. Version 1.2.2 is packaged as `social-signature-chromium-1.2.2.zip` and `social-signature-firefox-1.2.2.zip`. The intended GitHub release tag is `v1.2.2`. That release is not published yet. Until it is, load the `chromium/` or `firefox/` folder from this repository, or the 1.2.2 zip attached to the pull request that introduces this version.
 
 | Browser | File |
 | --- | --- |
-| Chrome, Edge, Brave, Opera, Vivaldi | social-signature-chromium-1.2.1.zip |
-| Firefox | social-signature-firefox-1.2.1.zip |
+| Chrome, Edge, Brave, Opera, Vivaldi | social-signature-chromium-1.2.2.zip |
+| Firefox | social-signature-firefox-1.2.2.zip |
 
 Use the Chromium zip for every browser in the first row. Use the Firefox zip only in Firefox. The two packages are the same tool, with the small differences each browser requires.
 
@@ -56,7 +56,7 @@ A reliable place is your Documents folder, in a folder named `social-signature`.
 
 1. **Windows.** Find the downloaded zip. Right-click it and choose **Extract All**. When Windows asks where to put the files, choose `Documents\social-signature` (create that folder if it asks). When it finishes, open the folder and confirm you can see a file named `manifest.json`.
 2. **Mac.** Double-click the zip. The Mac creates a folder next to the zip. Move that folder into Documents and name it `social-signature` if you want it easy to find. Open it and confirm `manifest.json` is inside.
-3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.2.1.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
+3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.2.2.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
 
 The folder you will point the browser at is the one that contains `manifest.json` directly, along with `popup.html` and `content.js`. If you see only another zip or a single inner folder, open that inner folder until `manifest.json` is in front of you.
 
@@ -84,7 +84,7 @@ Then go to [Set it up](#set-it-up). Afterward, hard-refresh any social site tabs
 
 A listing on [addons.mozilla.org](https://addons.mozilla.org/) is being prepared. Until that is approved, Firefox can run a temporary copy. Firefox 140 or newer is required.
 
-1. Download `social-signature-firefox-1.2.1.zip` and unzip it using the steps above. Remember which folder holds `manifest.json`. The `v1.2.1` GitHub release is the placeholder for that file and is not published yet.
+1. Download `social-signature-firefox-1.2.2.zip` and unzip it using the steps above. Remember which folder holds `manifest.json`. The `v1.2.2` GitHub release is the placeholder for that file and is not published yet.
 2. Paste `about:debugging#/runtime/this-firefox` into the address bar and press Enter.
 3. Click **Load Temporary Add-on**.
 4. Open the unzipped Firefox folder and select the file `manifest.json`.
@@ -127,9 +127,9 @@ Each built-in row shows the site name, a one-line description, a note about leng
 - **X** — posts and replies on x.com and twitter.com. Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn.
 - **Nextdoor** — posts and comments on nextdoor.com. Neighbor posts are limited to about 8,192 characters. Comments count as replies.
 - **Pickax** — posts, replies, and article editors on pickax.com. No character cap is enforced for most Pickax editors. An inline reply box is treated as about 1,000 characters.
-- **Facebook** — posts, comments, and replies on facebook.com. Posts are about 63,206 characters. Comments are about 8,000. Messenger and other chats are not signed. This row starts at Off.
+- **Facebook** — posts, comments, and replies on facebook.com. Posts are about 63,206 characters. Comments are about 8,000. Messenger and other chats are not signed.
 - **Threads** — posts and replies on threads.net and threads.com. Posts are limited to 500 characters. Direct messages are not signed.
-- **Truth Social** — posts and replies on truthsocial.com. Direct messages are not signed. No character cap is assumed unless the composer shows one. Enter is treated as a new line, and Ctrl or Cmd+Enter counts as submit, until that is confirmed on the live site. This row starts at Off.
+- **Truth Social** — posts and replies on truthsocial.com. Direct messages are not signed. Posts are limited to about 1,000 characters (the composer's own limit is used when it shows one). Enter sends and Shift+Enter is a new line.
 
 **Apply when** is one of Off, Posts only, Replies only, or Posts and replies. On Facebook and Nextdoor the last choice reads “Posts, comments, and replies.” Comments are treated as replies.
 
@@ -233,7 +233,7 @@ Work down this list.
 1. Hard-refresh the tab (**Ctrl+Shift+R**, or **Cmd+Shift+R** on a Mac). Do this after every install or update.
 2. Open the popup. **Extension on** has to be checked, and the site you are using has to be checked. If the line at the top says the site is turned off or is not a selected site, check that site or add it under **Add a site**.
 3. Confirm the signature box is not empty. An empty signature is skipped.
-4. On X, make sure you are writing a post or a public reply. A DM, a chat, or a Grok conversation is skipped on purpose. The same is true of Messenger, Facebook chat, Marketplace messaging, and Truth Social direct messages. Facebook and Truth Social start off after an upgrade. Set Apply when to something other than Off.
+4. On X, make sure you are writing a post or a public reply. A DM, a chat, or a Grok conversation is skipped on purpose. The same is true of Messenger, Facebook chat, Marketplace messaging, and Truth Social direct messages. Check that Apply when for the site is **Posts and replies** (or **Posts only** for a plain post). A site set to **Replies only** leaves plain posts alone on purpose.
 5. Open the extensions page, click **Details** on **Social Media Signature Tool**, and look at **Site access**. It should include the site you are on (On specific sites). If it is set to On click, the tool waits until you click the toolbar icon, and posts you send without that click go out unsigned. Set access back to the specific sites.
 6. If the post would pass the character limit and **Length** is set to **Skip the signature if the post would be too long**, the extension leaves the post as you typed it and shows a note at the bottom-right.
 
@@ -254,7 +254,7 @@ Lines from the tool start with `[Social Media Signature]`. They name the site ad
 
 ### Read the always-on `[SMS]` lines
 
-Version 1.2.1 prints short `[SMS]` lines to the Console on its own, with no setting to turn on. Open the developer tools (**F12**), click **Console**, and type `SMS` in the filter box. The `startup` line shows whether the site is on and how long the signature is. The `submit` line shows whether the post was treated as a post or a reply, the Apply when choice, and the decision. If it says `replies-only-this-is-a-post`, change **Apply when** for that site to **Posts and replies**. The `guard` line shows what happened to the signature and whether the post went out as you wrote it. None of these lines contain the words of your post.
+Version 1.2.2 prints short `[SMS]` lines to the Console on its own, with no setting to turn on. Open the developer tools (**F12**), click **Console**, and type `SMS` in the filter box. The `startup` line shows whether the site is on and how long the signature is. The `submit` line shows whether the post was treated as a post or a reply, the Apply when choice, and the decision. If it says `replies-only-this-is-a-post`, change **Apply when** for that site to **Posts and replies**. The `guard` line shows what happened to the signature and whether the post went out as you wrote it. None of these lines contain the words of your post.
 
 ### Ask for help
 

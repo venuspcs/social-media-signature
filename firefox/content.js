@@ -345,6 +345,25 @@ var __smsSkip = function (event) {
     return lines.join("\n");
   }
 
+  function lexicalBlockText(block) {
+    var tokens = [];
+    (function walk(node) {
+      for (var child = node.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType !== 1 || isDecorator(child)) continue;
+        if (child.tagName === "BR") {
+          tokens.push(null);
+        } else if (child.getAttribute("data-lexical-text") === "true") {
+          tokens.push(String(child.textContent || ""));
+        } else {
+          walk(child);
+        }
+      }
+    })(block);
+    if (!tokens.length) return String(block.innerText || block.textContent || "").replace(/\u00a0/g, " ").replace(/\n/g, "");
+    if (tokens[tokens.length - 1] === null) tokens.pop();
+    return tokens.map(function (token) { return token === null ? "\n" : token; }).join("").replace(/\u00a0/g, " ");
+  }
+
   function readLexical(element) {
     var root = element.getAttribute && element.getAttribute("data-lexical-editor") === "true"
       ? element
@@ -353,22 +372,11 @@ var __smsSkip = function (event) {
     if (!root && !hasText) return null;
     var scope = root || element;
     var blocks = scope.querySelectorAll(":scope > p, :scope > div, :scope > li, :scope > h1, :scope > h2");
-    if (!blocks.length) {
-      var only = scope.querySelector("[data-lexical-text='true']");
-      if (!only || isDecorator(only)) return "";
-      return String(only.textContent || "").replace(/\u00a0/g, " ");
-    }
+    if (!blocks.length) return lexicalBlockText(scope);
     var lines = [];
     blocks.forEach(function (block) {
       if (isDecorator(block)) return;
-      var bits = block.querySelectorAll("[data-lexical-text='true']");
-      var line = "";
-      if (bits.length) {
-        bits.forEach(function (bit) {
-          if (!isDecorator(bit)) line += String(bit.textContent || "");
-        });
-      } else line = String(block.innerText || block.textContent || "");
-      lines.push(line.replace(/\u00a0/g, " ").replace(/\n/g, ""));
+      lines.push(lexicalBlockText(block));
     });
     return lines.join("\n");
   }
@@ -561,13 +569,18 @@ var __smsSkip = function (event) {
   }
 
   /* Draft.js (X) takes a plain-text paste reliably and mishandles a native
-     paragraph break, so paste goes first there. Lexical and the rest take
-     typed text first and fall back to the plain-text paste. */
+     paragraph break, so paste goes first there. Lexical (Facebook, Threads,
+     Truth) drops a plain paragraph break, so its lines are typed one at a
+     time with every break checked, and a plain-text paste is the fallback.
+     Other editors take typed text first and the paste second. */
   function strategyOrder(element) {
-    return editorKind(element) === "draft" ? ["paste", "type"] : ["type", "paste"];
+    var kind = editorKind(element);
+    if (kind === "draft") return ["paste", "type"];
+    if (kind === "lexical") return ["lines", "paste"];
+    return ["type", "paste"];
   }
 
-  function runStrategy(name, element, text) {
+  function runSyncStrategy(name, element, text) {
     if (name === "paste") {
       placeCaretAtEnd(element);
       plainTextPaste(element, text);
@@ -576,13 +589,112 @@ var __smsSkip = function (event) {
     insertRichText(element, text);
   }
 
+  async function waitFor(test, maxMs) {
+    var started = Date.now();
+    while (true) {
+      if (test()) return true;
+      if (Date.now() - started >= maxMs) return false;
+      await sleep(40);
+    }
+  }
+
+  function lineCount(element) {
+    return readComposerText(element).split("\n").length;
+  }
+
+  function breakCount(element) {
+    return element.querySelectorAll ? element.querySelectorAll("br, p").length : 0;
+  }
+
+  function shiftEnter(element) {
+    var init = { key: "Enter", code: "Enter", keyCode: 13, which: 13, shiftKey: true, bubbles: true, cancelable: true, composed: true };
+    var down = new KeyboardEvent("keydown", init);
+    down.__smsBypass = true;
+    element.dispatchEvent(down);
+    var up = new KeyboardEvent("keyup", init);
+    up.__smsBypass = true;
+    element.dispatchEvent(up);
+  }
+
+  var BREAK_METHODS = ["linebreak", "paragraph", "shift-enter"];
+
+  function doBreak(element, method) {
+    var doc = element.ownerDocument;
+    if (method === "shift-enter") {
+      shiftEnter(element);
+      return;
+    }
+    try { doc.execCommand(method === "linebreak" ? "insertLineBreak" : "insertParagraph", false); } catch (err) {}
+  }
+
+  /* One verified line break: try each method until the editor reports one
+     more line. Returns the method that worked, or null. */
+  async function verifiedBreak(element, preferred) {
+    var order = preferred ? [preferred].concat(BREAK_METHODS.filter(function (name) { return name !== preferred; })) : BREAK_METHODS;
+    for (var i = 0; i < order.length; i += 1) {
+      var beforeLines = lineCount(element);
+      var beforeBreaks = breakCount(element);
+      doBreak(element, order[i]);
+      if (await waitFor(function () { return lineCount(element) > beforeLines || breakCount(element) > beforeBreaks; }, 700)) return order[i];
+    }
+    return null;
+  }
+
+  async function typeLines(element, text) {
+    placeCaretAtEnd(element);
+    await nextFrame();
+    await nextFrame();
+    var parts = String(text || "").split("\n");
+    var method = null;
+    for (var i = 0; i < parts.length; i += 1) {
+      if (i > 0) {
+        method = await verifiedBreak(element, method);
+        if (!method) {
+          diag("lines-break-failed", { line: i, of: parts.length, composer: composerHook(element) });
+          return false;
+        }
+      }
+      var chunk = parts[i];
+      if (!chunk) continue;
+      insertTextChunk(element, chunk);
+      var wanted = squashText(chunk);
+      var landed = await waitFor(function () { return squashText(readComposerText(element)).endsWith(wanted); }, 1500);
+      if (!landed) {
+        diag("lines-text-failed", { line: i, of: parts.length, composer: composerHook(element) });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function squashText(value) {
+    return String(value || "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ").replace(/\s+/g, "");
+  }
+
+  async function runStrategy(name, element, text) {
+    if (name === "lines") return typeLines(element, text);
+    if (name === "paste") {
+      placeCaretAtEnd(element);
+      await nextFrame();
+      await nextFrame();
+      plainTextPaste(element, text);
+      return true;
+    }
+    insertRichText(element, text);
+    return true;
+  }
+
+  /* Sync first attempt for editors that settle at once. Lexical is never
+     typed in synchronously because its breaks need checking, so it returns
+     null and the async path does the work. */
   function insertSignatureInto(siteId, element, text) {
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
       insertIntoField(element, text);
       return "field";
     }
     var first = strategyOrder(element)[0];
-    runStrategy(first, element, text);
+    if (first === "lines") return null;
+    runSyncStrategy(first, element, text);
     return first;
   }
 
@@ -748,6 +860,23 @@ var __smsSkip = function (event) {
     return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
   }
 
+  function renderedText(element) {
+    if (!element || element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) return null;
+    var raw = element.innerText;
+    if (typeof raw !== "string") return null;
+    return raw.replace(/\u00a0/g, " ").replace(/\r\n/g, "\n").replace(/\n+$/g, "");
+  }
+
+  /* The editor's own structure is read first. If its line breaks do not
+     match the plan, the browser's rendered text gets a second chance. */
+  function verdictFor(element, original, insertion, signature) {
+    var verdict = SMS.judgeInsertion(readComposerText(element), original, insertion, signature);
+    if (verdict === "match") return verdict;
+    var rendered = renderedText(element);
+    if (rendered != null && SMS.judgeInsertion(rendered, original, insertion, signature) === "match") return "match";
+    return verdict;
+  }
+
   /* Wait for an editor to finish re-rendering. Returns as soon as the text
      matches the plan. If nothing changed for a while it reports "unchanged".
      If the text changed but is not what we planned, it waits until the text
@@ -758,13 +887,13 @@ var __smsSkip = function (event) {
     var steady = 0;
     while (true) {
       var now = readComposerText(element);
-      var verdict = SMS.judgeInsertion(now, original, insertion, signature);
+      var verdict = verdictFor(element, original, insertion, signature);
       if (verdict === "match") return { verdict: verdict, text: now };
       steady = now === last ? steady + 1 : 0;
       last = now;
       var elapsed = Date.now() - started;
       if (verdict === "unchanged" && elapsed >= Math.min(maxMs, 450)) return { verdict: verdict, text: now };
-      if (verdict !== "unchanged" && steady >= 5 && elapsed >= 250) return { verdict: verdict, text: now };
+      if (verdict !== "unchanged" && steady >= 12 && elapsed >= 600) return { verdict: verdict, text: now };
       if (elapsed >= maxMs) return { verdict: verdict, text: now };
       await sleep(40);
     }
@@ -772,23 +901,69 @@ var __smsSkip = function (event) {
 
   async function verifyAndRepair(adapter, element, original, insertion, signature, tried) {
     var remaining = strategyOrder(element).filter(function (name) { return tried.indexOf(name) < 0; });
-    var result = await settle(element, original, insertion, signature, 1500);
+    var result = tried.length
+      ? await settle(element, original, insertion, signature, 3000)
+      : { verdict: "unchanged", text: readComposerText(element) };
     while (result.verdict === "unchanged" && remaining.length) {
       var next = remaining.shift();
       tried.push(next);
-      diag("insert-retry", { adapter: adapter.id, strategy: next, composer: composerHook(element) });
-      await nextFrame();
+      diag("insert", { adapter: adapter.id, strategy: next, editor: editorKind(element), composer: composerHook(element) });
       try {
-        runStrategy(next, element, insertion);
+        await runStrategy(next, element, insertion);
       } catch (err) {
         diag("insert-error", { adapter: adapter.id, strategy: next, message: String(err && err.message || err) });
         break;
       }
       await nextFrame();
       await nextFrame();
-      result = await settle(element, original, insertion, signature, 1500);
+      result = await settle(element, original, insertion, signature, 3000);
     }
     return result;
+  }
+
+  function collapseCaret(element) {
+    try {
+      if (!(element instanceof HTMLTextAreaElement) && !(element instanceof HTMLInputElement)) placeCaretAtEnd(element);
+    } catch (err) {}
+  }
+
+  /* Put the user's original text back without trusting a stale selection:
+     select everything, tell the editor, wait, then paste over it. If the
+     result is anything but the original, nothing more is tried. */
+  async function restoreOriginal(element, original) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      replaceEditorText(element, original);
+      return SMS.judgeInsertion(readComposerText(element), original, "", "") !== "lost";
+    }
+    selectAll(element);
+    try { element.ownerDocument.dispatchEvent(new Event("selectionchange")); } catch (err) {}
+    await nextFrame();
+    await nextFrame();
+    if (original) plainTextPaste(element, original);
+    await nextFrame();
+    await nextFrame();
+    var held = SMS.judgeInsertion(readComposerText(element), original, "", "");
+    if (held === "lost") {
+      replaceEditorText(element, original);
+      await nextFrame();
+      await nextFrame();
+      held = SMS.judgeInsertion(readComposerText(element), original, "", "");
+    }
+    collapseCaret(element);
+    return held === "match" || held === "unchanged";
+  }
+
+  function structure(element) {
+    var parts = [];
+    var scope = element;
+    var root = element.querySelector ? element.querySelector("[data-lexical-editor='true']") : null;
+    if (root) scope = root;
+    var kids = scope.children ? Array.prototype.slice.call(scope.children, 0, 12) : [];
+    kids.forEach(function (kid) {
+      var inner = Array.prototype.slice.call(kid.children || [], 0, 6).map(function (item) { return item.tagName.toLowerCase(); });
+      parts.push(kid.tagName.toLowerCase() + "[" + inner.join(",") + "]");
+    });
+    return parts.join(" ");
   }
 
   async function finishLater(adapter, button, element, original, insertion, signature, plan, proceed, tried) {
@@ -807,11 +982,13 @@ var __smsSkip = function (event) {
       if (result.verdict === "match") {
         markPresent(element, signature);
         showPlanWarning(plan);
+        collapseCaret(element);
         diag("guard", Object.assign({ outcome: "signed" }, guard));
         log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element), button: buttonHook(button) });
         proceed();
         return;
       }
+      guard.structure = structure(element);
       if (result.verdict === "unchanged") {
         toast("The signature could not be added in this editor, so your post was sent as you wrote it.");
         diag("guard", Object.assign({ outcome: "sent-unsigned" }, guard));
@@ -819,14 +996,19 @@ var __smsSkip = function (event) {
         proceed();
         return;
       }
-      replaceEditorText(element, original);
-      var restored = false;
-      var until = Date.now() + 1500;
-      while (!restored && Date.now() < until) {
-        var held = SMS.judgeInsertion(readComposerText(element), original, "", "");
-        restored = held === "unchanged" || held === "match";
-        if (!restored) await sleep(50);
+      if (result.verdict === "flat") {
+        collapseCaret(element);
+        toast("The signature went in without its line breaks, so the post was not sent. Fix the lines, or press Post again to send it as it is.");
+        diag("guard", Object.assign({ outcome: "blocked-flat" }, guard));
+        return;
       }
+      if (result.verdict === "preserved") {
+        collapseCaret(element);
+        toast("The signature did not go in cleanly. Your text is still in the box and the post was not sent. Check it, then press Post again.");
+        diag("guard", Object.assign({ outcome: "blocked-preserved" }, guard));
+        return;
+      }
+      var restored = await restoreOriginal(element, original);
       guard.restored = restored;
       guard.after = textInfo(readComposerText(element));
       if (restored) {
@@ -841,6 +1023,69 @@ var __smsSkip = function (event) {
     } finally {
       disarm(button);
     }
+  }
+
+  function refindButton(old, element) {
+    if (old && old.isConnected) return old;
+    var name = cleanLabel(accessibleName(old)).toLowerCase();
+    var cursor = element;
+    for (var depth = 0; cursor && depth < 14; depth += 1) {
+      var found = cursor.querySelectorAll ? cursor.querySelectorAll("[role='button'], button") : [];
+      for (var i = 0; i < found.length; i += 1) {
+        if (cleanLabel(accessibleName(found[i])).toLowerCase() === name) return found[i];
+      }
+      cursor = cursor.parentElement;
+    }
+    return null;
+  }
+
+  /* Press the button again once the editor has committed the signature.
+     The page may have swapped the button while the editor re-rendered, so
+     it is looked up again, and a disabled button is waited for. One retry
+     is made only if the composer still holds the signed text afterwards. */
+  async function replayClick(button, element) {
+    await nextFrame();
+    await nextFrame();
+    var target = refindButton(button, element);
+    var until = Date.now() + 1500;
+    while (target && isDisabled(target) && Date.now() < until) {
+      await sleep(50);
+      target = refindButton(target, element);
+    }
+    if (!target) {
+      diag("replay-failed", { reason: "no-button" });
+      toast("The signature is in. Press the button to send.");
+      return;
+    }
+    var before = readComposerText(element);
+    trustedClick(target);
+    diag("replay", { button: buttonHook(target) });
+    await sleep(2200);
+    if (element.isConnected && target.isConnected && !isDisabled(target) && before.trim() && readComposerText(element) === before) {
+      diag("replay-retry", { button: buttonHook(target) });
+      trustedClick(target);
+    }
+  }
+
+  function makeProceed(event, viaKeyboard, element, button) {
+    return function () {
+      if (viaKeyboard) {
+        var again = new KeyboardEvent("keydown", {
+          key: event.key,
+          code: event.code,
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey
+        });
+        again.__smsBypass = true;
+        element.dispatchEvent(again);
+      } else if (button && button !== element) {
+        replayClick(button, element);
+      }
+    };
   }
 
   function onSubmitEvent(event, viaKeyboard) {
@@ -863,6 +1108,12 @@ var __smsSkip = function (event) {
       return;
     }
     if (!match) {
+      if (!viaKeyboard) {
+        var pressed = first(pathFrom(event, event.target), isButton);
+        if (pressed && phraseSubmit(cleanLabel(accessibleName(pressed)))) {
+          diag("submit-nomatch", { adapter: adapter.id, event: event.type, button: buttonHook(pressed), lastFocused: composerHook(editable(lastFocused)), ready: ready });
+        }
+      }
       log("submit", {
         adapter: adapter.id,
         event: event.type,
@@ -926,14 +1177,21 @@ var __smsSkip = function (event) {
     var signature = SMS.signatureFor(state, adapter.id);
     var tried = [];
     var threw = false;
+    if (editorKind(element) === "lexical") {
+      event.preventDefault();
+      event.stopPropagation();
+      finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, makeProceed(event, viaKeyboard, element, match.button), tried);
+      return;
+    }
     try {
-      tried.push(insertSignatureInto(adapter.id, element, plan.insertion));
+      var used = insertSignatureInto(adapter.id, element, plan.insertion);
+      if (used) tried.push(used);
     } catch (err) {
       threw = true;
       diag("insert-error", { adapter: adapter.id, message: String(err && err.message || err) });
       console.error("[Social Media Signature] Could not insert the signature.", err);
     }
-    if (!threw && SMS.judgeInsertion(readComposerText(element), original, plan.insertion, signature) === "match") {
+    if (!threw && verdictFor(element, original, plan.insertion, signature) === "match") {
       markPresent(element, signature);
       showPlanWarning(plan);
       diag("guard", { adapter: adapter.id, outcome: "signed", sync: true, tried: tried.join(",") });
@@ -942,25 +1200,7 @@ var __smsSkip = function (event) {
     }
     event.preventDefault();
     event.stopPropagation();
-    var proceed = function () {
-      if (viaKeyboard) {
-        var again = new KeyboardEvent("keydown", {
-          key: event.key,
-          code: event.code,
-          bubbles: true,
-          cancelable: true,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey
-        });
-        again.__smsBypass = true;
-        element.dispatchEvent(again);
-      } else if (match.button && match.button !== element) {
-        trustedClick(match.button);
-      }
-    };
-    finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, proceed, tried);
+    finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, makeProceed(event, viaKeyboard, element, match.button), tried);
   }
 
   function enterSubmits(event, behavior) {
@@ -1037,7 +1277,8 @@ var __smsSkip = function (event) {
     var signature = SMS.signatureFor(state, adapter.id);
     var tried = [];
     try {
-      tried.push(insertSignatureInto(adapter.id, element, plan.insertion));
+      var firstUsed = insertSignatureInto(adapter.id, element, plan.insertion);
+      if (firstUsed) tried.push(firstUsed);
     } catch (err) {
       diag("insert-error", { adapter: adapter.id, manual: true, message: String(err && err.message || err) });
     }
@@ -1049,8 +1290,11 @@ var __smsSkip = function (event) {
       log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element) });
       return { ok: true };
     }
-    if (result.verdict !== "unchanged") replaceEditorText(element, original);
-    toast("The signature was not added, because the editor would not accept it. Your text was kept.");
+    if (result.verdict === "lost") await restoreOriginal(element, original);
+    collapseCaret(element);
+    toast(result.verdict === "flat"
+      ? "The signature went in without its line breaks. Your text was kept."
+      : "The signature was not added, because the editor would not accept it. Your text was kept.");
     log("verify", { adapter: adapter.id, ok: false, restored: true, composer: composerHook(element) });
     return { ok: false, reason: "rejected" };
   }
@@ -1497,7 +1741,7 @@ var __smsSkip = function (event) {
   function truthRecord(element, button) {
     var blob = (fieldBlob(element) + " " + (button ? accessibleName(button) : "")).toLowerCase();
     var reply = /reply|comment/.test(blob);
-    return { element: element, isReply: reply, maxLength: truthCap(element), urlWeight: false, enterBehavior: "newline" };
+    return { element: element, isReply: reply, maxLength: truthCap(element) || 1000, urlWeight: false, enterBehavior: "newline" };
   }
 
   register({
@@ -1561,11 +1805,35 @@ var __smsSkip = function (event) {
     };
   }
 
+  var attached = [];
+  var disposed = false;
+
+  function listen(type, handler) {
+    window.addEventListener(type, handler, true);
+    attached.push([type, handler]);
+  }
+
+  /* A newer copy of this script (after an update, or a re-injection into an
+     open tab) calls this to switch the older copy off. */
+  function dispose() {
+    disposed = true;
+    ready = false;
+    attached.forEach(function (pair) {
+      try { window.removeEventListener(pair[0], pair[1], true); } catch (err) {}
+    });
+    attached = [];
+  }
+
   function start() {
     if (location.protocol === "chrome-extension:" || location.protocol === "moz-extension:") return;
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("click", onClick, true);
-    window.addEventListener("keydown", function (event) {
+    try {
+      if (typeof globalThis.__SMS_EVICT__ === "function") globalThis.__SMS_EVICT__();
+    } catch (err) {}
+    globalThis.__SMS_EVICT__ = dispose;
+    listen("pointerdown", onPointerDown);
+    listen("click", onClick);
+    listen("keydown", function (event) {
+      if (disposed) return;
       if (state.toggleShortcutFallback && SMS.shortcutMatches(event, state.toggleShortcutFallback)) {
         event.preventDefault();
         event.stopPropagation();
@@ -1573,8 +1841,8 @@ var __smsSkip = function (event) {
         return;
       }
       if (!__smsSkip(event)) onKeyDown(event);
-    }, true);
-    window.addEventListener("focusin", onFocusIn, true);
+    });
+    listen("focusin", onFocusIn);
     boot = (async function () {
       try {
         state = await SMS.loadSettings();
@@ -1641,6 +1909,10 @@ var __smsSkip = function (event) {
         readComposerText: readComposerText,
         insertSignatureInto: insertSignatureInto,
         replaceEditorText: replaceEditorText,
+        typeLines: typeLines,
+        runStrategy: runStrategy,
+        dispose: dispose,
+        replayClick: replayClick,
         judgeInsertion: SMS.judgeInsertion,
         verifyAndRepair: verifyAndRepair,
         finishLater: finishLater,

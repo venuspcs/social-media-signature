@@ -1,6 +1,6 @@
 # Social Media Signature Tool (Firefox)
 
-Version 1.2.1. This folder is the Firefox package. Firefox 140 or newer is required. The add-on id is `social-media-signature@veteranprepper`.
+Version 1.2.2. This folder is the Firefox package. Firefox 140 or newer is required. The add-on id is `social-media-signature@veteranprepper`.
 
 Until it is listed on addons.mozilla.org, you can load it temporarily: open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `manifest.json`. Temporary add-ons disappear when Firefox closes. Rebind shortcuts from `about:addons`, the gear menu, then Manage Extension Shortcuts. The suggested on/off keys are Alt+Shift+O.
 

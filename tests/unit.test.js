@@ -68,10 +68,10 @@ function testMigrationKeepsSignatureAndTurnsFacebookOff() {
   equal(migrated.sites.nextdoor.applyWhen, "off");
   equal(migrated.sites.nextdoor.signature, "ND only");
   equal(migrated.sites.pickax.applyWhen, "replies");
-  equal(migrated.sites.facebook.applyWhen, "off");
+  equal(migrated.sites.facebook.applyWhen, "both");
   equal(migrated.sites.facebook.signature, "FB sig");
   equal(migrated.sites.facebook.lastApplyWhen, "both");
-  equal(migrated.sites.truthsocial.applyWhen, "off");
+  equal(migrated.sites.truthsocial.applyWhen, "both");
   equal(migrated.sites.threads.applyWhen, "both", "Threads is on by default");
   equal(migrated.sites.threads.signature, "", "a pre-2 Threads entry is not carried over");
   equal(migrated.useSameSignature, false, "only real per-site signatures turn off the shared one");
@@ -99,8 +99,8 @@ function testSameSignatureDefaultAndGarbage() {
   equal(plain.useSameSignature, true);
   equal(plain.signature, "Hello");
   equal(plain.sites.x.applyWhen, "both");
-  equal(plain.sites.facebook.applyWhen, "off");
-  equal(plain.sites.truthsocial.applyWhen, "off");
+  equal(plain.sites.facebook.applyWhen, "both");
+  equal(plain.sites.truthsocial.applyWhen, "both");
   const junk = [null, undefined, "nope", 4, [], { sites: null, customSites: "bad", threads: { enabled: true } }];
   junk.forEach(function (value) {
     const settings = SMS.normalizeSettings(value);
@@ -280,7 +280,7 @@ async function testJsdomInsertKeepsEveryLine() {
   vm.runInContext(sharedSource, context);
   vm.runInContext(contentSource, context);
   const test = context.__SMS_TEST__;
-  equal(test.version, "1.2.1");
+  equal(test.version, "1.2.2");
   equal(test.getSite("threads").label, "Threads");
   equal(test.getSite("facebook").label, "Facebook");
   assert(test.listAdapters().indexOf("threads") >= 0, "threads is listed");
@@ -373,8 +373,9 @@ function testJudgeInsertion() {
   const insertion = "\n\n— VeteranPrepper";
   const sig = "— VeteranPrepper";
   equal(SMS.judgeInsertion(original + insertion, original, insertion, sig), "match");
-  equal(SMS.judgeInsertion("Hello World\u200b\n— VeteranPrepper", original, insertion, sig), "match", "line structure and invisible characters do not matter");
-  equal(SMS.judgeInsertion("Hello\u00a0\nWorld\n\n\n— VeteranPrepper\n", original, insertion, sig), "match");
+  equal(SMS.judgeInsertion("Hello\nWorld\u200b\n\n— VeteranPrepper", original, insertion, sig), "match", "invisible characters do not matter");
+  equal(SMS.judgeInsertion("Hello World— VeteranPrepper", original, insertion, sig), "flat", "right words, line breaks lost");
+  equal(SMS.judgeInsertion("Hello\u00a0\nWorld\n\n— VeteranPrepper\n", original, insertion, sig), "match");
   equal(SMS.judgeInsertion(original, original, insertion, sig), "unchanged");
   equal(SMS.judgeInsertion("Hello World ", original, insertion, sig), "unchanged");
   equal(SMS.judgeInsertion("Hello\nWorld\n— VeteranPrepper — VeteranPrepper", original, insertion, sig), "preserved");
@@ -484,31 +485,6 @@ function appendLexicalLines(editor, text) {
   });
 }
 
-function wireLexical(env, delay, options) {
-  const editor = env.document.getElementById("e");
-  const opts = options || {};
-  const queue = [];
-  env.document.execCommand = function (command, ui, value) {
-    if (opts.noType) return false;
-    if (command === "insertText") {
-      window_setTimeout(function () { appendLexicalLines(editor, value); }, delay);
-      return true;
-    }
-    if (command === "insertParagraph" || command === "insertLineBreak") {
-      window_setTimeout(function () { appendLexicalLines(editor, "\n"); }, delay);
-      return true;
-    }
-    return false;
-  };
-  function window_setTimeout(fn, ms) { queue.push(setTimeout(fn, ms)); }
-  editor.addEventListener("paste", function (event) {
-    if (opts.noPaste) return;
-    event.preventDefault();
-    appendLexicalLines(editor, event.clipboardData.getData("text/plain"));
-  });
-  return editor;
-}
-
 async function testDraftEditorSignsThroughPlainPaste() {
   const env = envFor("https://x.com/home", DRAFT_HTML);
   if (!env) return console.log("skip draft test (jsdom not installed)");
@@ -527,49 +503,6 @@ async function testDraftEditorSignsThroughPlainPaste() {
   equal(used, "paste");
   equal(test.readComposerText(editor), "Hello\n\n" + SIGNATURE);
   assert(test.textMatchesPlan(test.readComposerText(editor), original, INSERTION), "verifies at once, no waiting");
-}
-
-async function testLateLexicalUpdateIsWaitedFor() {
-  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
-  if (!env) return console.log("skip late-lexical test");
-  const editor = wireLexical(env, 300);
-  const test = env.test;
-  const original = test.readComposerText(editor);
-  const tried = [test.insertSignatureInto("facebook", editor, INSERTION)];
-  equal(tried[0], "type");
-  assert(test.judgeInsertion(test.readComposerText(editor), original, INSERTION, SIGNATURE) !== "match", "nothing has rendered yet");
-  const result = await test.verifyAndRepair({ id: "facebook" }, editor, original, INSERTION, SIGNATURE, tried);
-  equal(result.verdict, "match");
-  equal(test.readComposerText(editor), "Hello\n\n" + SIGNATURE, "signed exactly once");
-  equal(tried.join(","), "type", "the late render did not trigger a second insert");
-}
-
-async function testLexicalFallsBackToPlainPaste() {
-  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
-  if (!env) return console.log("skip lexical paste fallback test");
-  const editor = wireLexical(env, 0, { noType: true });
-  const test = env.test;
-  const original = test.readComposerText(editor);
-  const tried = [test.insertSignatureInto("facebook", editor, INSERTION)];
-  const result = await test.verifyAndRepair({ id: "facebook" }, editor, original, INSERTION, SIGNATURE, tried);
-  equal(result.verdict, "match");
-  equal(tried.join(","), "type,paste");
-  equal(test.readComposerText(editor), "Hello\n\n" + SIGNATURE);
-}
-
-async function testGuardKeepsPostWhenSignatureCannotBeAdded() {
-  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
-  if (!env) return console.log("skip unsignable test");
-  const editor = wireLexical(env, 0, { noType: true, noPaste: true });
-  const test = env.test;
-  const original = test.readComposerText(editor);
-  const tried = [test.insertSignatureInto("facebook", editor, INSERTION)];
-  let proceeded = 0;
-  await test.finishLater({ id: "facebook" }, null, editor, original, INSERTION, SIGNATURE, { action: "insert" }, function () { proceeded += 1; }, tried);
-  equal(test.readComposerText(editor), "Hello", "the user's text is untouched");
-  equal(proceeded, 1, "an untouched post is let through unsigned");
-  const toast = env.document.getElementById("sms-toast-host").shadowRoot.querySelector("p").textContent;
-  assert(toast.indexOf("sent as you wrote it") >= 0, "toast says so: " + toast);
 }
 
 async function testGuardRestoresAndStopsOnlyWhenTextIsReallyGone() {
@@ -658,41 +591,6 @@ async function testXSkippedWhenOnlyRepliesAreSigned() {
   equal(env.test.readComposerText(editor), "Hello", "a plain post is left alone when only replies are signed");
 }
 
-async function testThreadsPostIsSignedAndPressIsReplayed() {
-  const html = "<div role='dialog' aria-label='New thread'><div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-placeholder='What is new?'><p><span data-lexical-text='true'>Hello</span></p></div><div id='b' role='button'>Post</div></div>";
-  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { threads: { applyWhen: "both" } } };
-  const env = envFor("https://www.threads.com/", html, stored);
-  if (!env) return console.log("skip Threads test");
-  await new Promise(function (resolve) { setTimeout(resolve, 30); });
-  const editor = wireLexical(env, 80);
-  const button = env.document.getElementById("b");
-  const clicks = [];
-  button.addEventListener("click", function () { clicks.push(env.test.readComposerText(editor)); });
-  editor.focus();
-  button.dispatchEvent(new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
-  await new Promise(function (resolve) { setTimeout(resolve, 900); });
-  equal(env.test.readComposerText(editor), "Hello\n\n" + SIGNATURE, "the Threads post is signed once");
-  equal(clicks.length, 1, "the press is replayed exactly once, after the signature is in");
-  equal(clicks[0], "Hello\n\n" + SIGNATURE, "the replayed press sees the signed text");
-}
-
-async function testThreadsReplyAndDirectMessages() {
-  const reply = envFor("https://www.threads.net/@bob/post/abc", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-placeholder='Reply to bob'></div>");
-  if (!reply) return console.log("skip Threads reply test");
-  equal(reply.test.threadsIsReply(reply.document.getElementById("e")), true, "placeholder says reply");
-  const post = envFor("https://www.threads.net/", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-placeholder='What is new?'></div>");
-  equal(post.test.threadsIsReply(post.document.getElementById("e")), false);
-  const dialogReply = envFor("https://www.threads.net/", "<div role='dialog'><h2>Reply</h2><div id='e' contenteditable='true' data-lexical-editor='true' role='textbox'></div></div>");
-  equal(dialogReply.test.threadsIsReply(dialogReply.document.getElementById("e")), true, "reply dialog heading");
-  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { threads: { applyWhen: "both" } } };
-  const dm = envFor("https://www.threads.com/messages/t/123", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox'><p><span data-lexical-text='true'>Hello</span></p></div><div id='b' role='button'>Send</div>", stored);
-  await new Promise(function (resolve) { setTimeout(resolve, 30); });
-  const editor = wireLexical(dm, 0);
-  dm.document.getElementById("b").dispatchEvent(new dm.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
-  await new Promise(function (resolve) { setTimeout(resolve, 200); });
-  equal(dm.test.readComposerText(editor), "Hello", "direct messages are never signed");
-}
-
 async function testSettingsAreOnlyRewrittenWhenMigrationIsNeeded() {
   const writes = [];
   function load(raw) {
@@ -712,6 +610,253 @@ async function testSettingsAreOnlyRewrittenWhenMigrationIsNeeded() {
   equal(await load(noThreads).needsMigration(), true, "a missing built-in site is added once");
 }
 
+const MULTI_SIGNATURE = "---\n\nCheck out all the cool things I build (a lot is free), publish or design at https://www.veteranprepper.org\n#veteransunited #build #ai";
+const MULTI_INSERTION = "\n\n" + MULTI_SIGNATURE;
+
+/* A small stand-in for a Lexical editor: one paragraph, lines joined by <br>,
+   a trailing <br> placeholder after an empty last line, updates that land
+   after a delay, and switches for the behaviours seen on Facebook. */
+function wireLexical(env, delay, options) {
+  const opts = options || {};
+  const doc = env.document;
+  const win = env.window;
+  const editor = doc.getElementById("e");
+  const model = { lines: [] };
+  const first = editor.querySelector("[data-lexical-text='true']");
+  model.lines = [first ? first.textContent : ""];
+  function render() {
+    const p = editor.querySelector(":scope > p") || editor.appendChild(doc.createElement("p"));
+    p.textContent = "";
+    model.lines.forEach(function (line, index) {
+      if (index > 0) p.append(doc.createElement("br"));
+      if (line) {
+        const span = doc.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = line;
+        p.append(span);
+      }
+    });
+    if (!model.lines[model.lines.length - 1]) p.append(doc.createElement("br"));
+    if (opts.afterRender) opts.afterRender();
+  }
+  function later(fn) { setTimeout(fn, delay); }
+  function addText(text) {
+    const lines = text.split("\n");
+    if (opts.flatten) lines.splice(0, lines.length, lines.join(""));
+    lines.forEach(function (line, index) {
+      if (index > 0) model.lines.push("");
+      model.lines[model.lines.length - 1] += line;
+    });
+    render();
+  }
+  const log = [];
+  doc.execCommand = function (command, ui, value) {
+    log.push(command);
+    if (command === "insertText") {
+      if (opts.noType) return false;
+      later(function () {
+        if (opts.eraseOnInsert) model.lines = [value];
+        else model.lines[model.lines.length - 1] += value;
+        render();
+      });
+      return true;
+    }
+    if (command === "insertParagraph") {
+      if (opts.dropParagraph || opts.noBreaks) return true;
+      later(function () { model.lines.push(""); render(); });
+      return true;
+    }
+    if (command === "insertLineBreak") {
+      if (opts.noBreaks || opts.shiftEnterOnly) return false;
+      later(function () { model.lines.push(""); render(); });
+      return true;
+    }
+    return false;
+  };
+  editor.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && event.shiftKey && !opts.noBreaks) later(function () { model.lines.push(""); render(); });
+  });
+  editor.addEventListener("paste", function (event) {
+    if (opts.noPaste) return;
+    event.preventDefault();
+    const text = event.clipboardData.getData("text/plain");
+    const selection = win.getSelection();
+    if (selection && selection.rangeCount && !selection.isCollapsed) model.lines = [""];
+    later(function () { addText(text); });
+  });
+  render();
+  editor.__log = log;
+  editor.__model = model;
+  return editor;
+}
+
+async function runFlow(env, editor, insertion, signature, options) {
+  const test = env.test;
+  const original = test.readComposerText(editor);
+  const tried = [];
+  const used = test.insertSignatureInto("facebook", editor, insertion);
+  if (used) tried.push(used);
+  const calls = { proceed: 0 };
+  await test.finishLater({ id: "facebook" }, null, editor, original, insertion, signature, { action: "insert" }, function () { calls.proceed += 1; }, tried);
+  const host = env.document.getElementById("sms-toast-host");
+  return { original: original, tried: tried, proceeded: calls.proceed, toast: host ? host.shadowRoot.querySelector("p").textContent : "", text: test.readComposerText(editor) };
+}
+
+const FB_EXPECTED = "Hello" + MULTI_INSERTION;
+
+async function testLexicalSignatureKeepsEveryLineBreak() {
+  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
+  if (!env) return console.log("skip lexical line break test");
+  const editor = wireLexical(env, 60, { dropParagraph: true });
+  const result = await runFlow(env, editor, MULTI_INSERTION, MULTI_SIGNATURE);
+  equal(result.text, FB_EXPECTED, "text, blank line, then every signature line, once");
+  equal(result.tried.join(","), "lines");
+  equal(result.proceeded, 1);
+  equal(editor.__log.filter(function (c) { return c === "insertLineBreak"; }).length, 5, "every break is a line break, never the paragraph break Facebook drops");
+  equal(editor.__log.indexOf("insertParagraph"), -1);
+  const selection = env.window.getSelection();
+  assert(!selection.rangeCount || selection.isCollapsed, "no selection is left behind");
+}
+
+async function testLexicalShiftEnterAndPasteFallbacks() {
+  const env = envFor("https://www.threads.com/", LEXICAL_HTML);
+  if (!env) return console.log("skip lexical fallback test");
+  const shift = wireLexical(env, 20, { shiftEnterOnly: true, dropParagraph: true });
+  const viaShift = await runFlow(env, shift, MULTI_INSERTION, MULTI_SIGNATURE);
+  equal(viaShift.text, FB_EXPECTED, "synthetic Shift+Enter makes the line breaks");
+  equal(viaShift.proceeded, 1);
+
+  const env2 = envFor("https://www.threads.com/", LEXICAL_HTML);
+  const pasted = wireLexical(env2, 20, { noBreaks: true });
+  const viaPaste = await runFlow(env2, pasted, MULTI_INSERTION, MULTI_SIGNATURE);
+  equal(viaPaste.tried.join(","), "lines,paste");
+  equal(viaPaste.text, FB_EXPECTED, "when no break works the plain-text paste is used and nothing is doubled");
+  equal(viaPaste.proceeded, 1);
+}
+
+async function testLexicalBlocksWhenLineBreaksAreLost() {
+  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
+  if (!env) return console.log("skip flat test");
+  const editor = wireLexical(env, 20, { noBreaks: true, flatten: true });
+  const result = await runFlow(env, editor, MULTI_INSERTION, MULTI_SIGNATURE);
+  assert(result.text.indexOf("\n") < 0, "the editor really flattened the text");
+  equal(result.proceeded, 0, "the post is not sent with its line breaks gone");
+  assert(result.toast.indexOf("without its line breaks") >= 0, "toast: " + result.toast);
+}
+
+async function testLexicalNeverSignsTwiceOrLeavesDuplicates() {
+  const env = envFor("https://www.facebook.com/", LEXICAL_HTML);
+  if (!env) return console.log("skip duplicate test");
+  const slow = wireLexical(env, 350, {});
+  const result = await runFlow(env, slow, MULTI_INSERTION, MULTI_SIGNATURE);
+  equal(result.text, FB_EXPECTED, "a slow editor is waited for, not typed into twice");
+  equal(result.proceeded, 1);
+
+  const env2 = envFor("https://www.facebook.com/", LEXICAL_HTML);
+  const hostile = wireLexical(env2, 10, { eraseOnInsert: true });
+  const bad = await runFlow(env2, hostile, MULTI_INSERTION, MULTI_SIGNATURE);
+  equal(bad.text, "Hello", "an editor that replaces the text is put back by replacing the selection, not by appending");
+  assert(bad.toast.indexOf("sent as you wrote it") >= 0, "toast: " + bad.toast);
+
+  const env3 = envFor("https://www.facebook.com/", LEXICAL_HTML);
+  const none = wireLexical(env3, 0, { noType: true, noPaste: true, noBreaks: true });
+  const unsigned = await runFlow(env3, none, INSERTION, SIGNATURE);
+  equal(unsigned.text, "Hello");
+  equal(unsigned.proceeded, 1);
+}
+
+async function testThreadsReplyIsSignedAndButtonIsPressedAgain() {
+  const html = "<div role='dialog'><div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-label='Empty text field. Type to compose a reply.'><p><span data-lexical-text='true'>Hello</span></p></div><div id='holder'><div id='b' role='button'>Reply</div></div></div>";
+  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: MULTI_SIGNATURE, separator: "blank-line", sites: { threads: { applyWhen: "both" } } };
+  const env = envFor("https://www.threads.com/", html, stored);
+  if (!env) return console.log("skip Threads reply flow test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  const doc = env.document;
+  const clicks = [];
+  doc.addEventListener("click", function (event) {
+    if (event.target && event.target.id === "b") clicks.push(env.test.readComposerText(doc.getElementById("e")));
+  }, true);
+  const editor = wireLexical(env, 40, {
+    dropParagraph: true,
+    afterRender: function () {
+      const old = doc.getElementById("b");
+      const fresh = doc.createElement("div");
+      fresh.id = "b";
+      fresh.setAttribute("role", "button");
+      fresh.textContent = "Reply";
+      old.replaceWith(fresh);
+    }
+  });
+  editor.focus();
+  const down = new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 });
+  doc.getElementById("b").dispatchEvent(down);
+  assert(down.defaultPrevented, "the press is held back while the signature goes in");
+  await new Promise(function (resolve) { setTimeout(resolve, 2600); });
+  equal(env.test.readComposerText(editor), FB_EXPECTED);
+  equal(clicks.length, 1, "the replacement button is found and pressed exactly once");
+  equal(clicks[0], FB_EXPECTED, "the press sees the finished text");
+}
+
+async function testTruthSocialTextareaIsSigned() {
+  const html = "<div role='dialog'><textarea id='t' placeholder=\"What's on your mind?\">Hello</textarea><button type='button' id='b'>Truth</button></div>";
+  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { truthsocial: { applyWhen: "both" } } };
+  const env = envFor("https://truthsocial.com/", html, stored);
+  if (!env) return console.log("skip Truth Social test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  env.document.execCommand = function () { return false; };
+  const box = env.document.getElementById("t");
+  box.focus();
+  const down = new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 });
+  env.document.getElementById("b").dispatchEvent(down);
+  equal(box.value, "Hello\n\n" + SIGNATURE, "the Truth Social textarea is signed");
+  equal(down.defaultPrevented, false, "the press goes straight through");
+  equal(SMS.getSite("truthsocial").applyBothLabel, "Posts and replies");
+}
+
+function testNewSitesDefaultToPostsAndReplies() {
+  const defaults = SMS.defaultSettings();
+  SMS.SITES.forEach(function (site) {
+    equal(defaults.sites[site.id].applyWhen, "both", site.id + " defaults to posts and replies");
+  });
+  const migrated = SMS.normalizeSettings({ version: 2, sites: { x: { applyWhen: "replies" } } });
+  equal(migrated.sites.x.applyWhen, "replies", "a saved choice is kept");
+  equal(migrated.sites.threads.applyWhen, "both", "a site missing from saved settings starts on");
+  equal(migrated.sites.truthsocial.applyWhen, "both");
+}
+
+function testOldCopyOfTheScriptStepsAside() {
+  const env = envFor("https://x.com/home", "<div id='e'></div>");
+  if (!env) return console.log("skip eviction test");
+  const context = env.dom.getInternalVMContext();
+  const active = {};
+  const add = env.window.addEventListener.bind(env.window);
+  const remove = env.window.removeEventListener.bind(env.window);
+  env.window.addEventListener = function (type, fn, cap) { active[type] = (active[type] || new Set()).add(fn); return add(type, fn, cap); };
+  env.window.removeEventListener = function (type, fn, cap) { if (active[type]) active[type].delete(fn); return remove(type, fn, cap); };
+  vm.runInContext(contentSource, context);
+  equal(active.pointerdown.size, 1);
+  vm.runInContext(contentSource, context);
+  equal(active.pointerdown.size, 1, "a second copy removes the first copy's listeners");
+  equal(typeof context.__SMS_EVICT__, "function");
+}
+
+async function testThreadsReplyAndDirectMessages() {
+  const reply = envFor("https://www.threads.net/@bob/post/abc", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-placeholder='Reply to bob'></div>");
+  if (!reply) return console.log("skip Threads reply test");
+  equal(reply.test.threadsIsReply(reply.document.getElementById("e")), true, "placeholder says reply");
+  const post = envFor("https://www.threads.net/", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox' aria-placeholder='What is new?'></div>");
+  equal(post.test.threadsIsReply(post.document.getElementById("e")), false);
+  const dialogReply = envFor("https://www.threads.net/", "<div role='dialog'><h2>Reply</h2><div id='e' contenteditable='true' data-lexical-editor='true' role='textbox'></div></div>");
+  equal(dialogReply.test.threadsIsReply(dialogReply.document.getElementById("e")), true, "reply dialog heading");
+  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { threads: { applyWhen: "both" } } };
+  const dm = envFor("https://www.threads.com/messages/t/123", "<div id='e' contenteditable='true' data-lexical-editor='true' role='textbox'><p><span data-lexical-text='true'>Hello</span></p></div><div id='b' role='button'>Send</div>", stored);
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  const editor = wireLexical(dm, 0, {});
+  dm.document.getElementById("b").dispatchEvent(new dm.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
+  await new Promise(function (resolve) { setTimeout(resolve, 300); });
+  equal(dm.test.readComposerText(editor), "Hello", "direct messages are never signed");
+}
+
 (async function main() {
   const tests = [
     testMigrationKeepsSignatureAndTurnsFacebookOff,
@@ -724,15 +869,19 @@ async function testSettingsAreOnlyRewrittenWhenMigrationIsNeeded() {
     testOptionsPageRendersSites,
     testJudgeInsertion,
     testDraftEditorSignsThroughPlainPaste,
-    testLateLexicalUpdateIsWaitedFor,
-    testLexicalFallsBackToPlainPaste,
-    testGuardKeepsPostWhenSignatureCannotBeAdded,
+    testLexicalSignatureKeepsEveryLineBreak,
+    testLexicalShiftEnterAndPasteFallbacks,
+    testLexicalBlocksWhenLineBreaksAreLost,
+    testLexicalNeverSignsTwiceOrLeavesDuplicates,
     testGuardRestoresAndStopsOnlyWhenTextIsReallyGone,
     testXReplyDetection,
     testXPostIsSignedOnButtonPress,
     testXSkippedWhenOnlyRepliesAreSigned,
-    testThreadsPostIsSignedAndPressIsReplayed,
+    testThreadsReplyIsSignedAndButtonIsPressedAgain,
     testThreadsReplyAndDirectMessages,
+    testTruthSocialTextareaIsSigned,
+    testNewSitesDefaultToPostsAndReplies,
+    testOldCopyOfTheScriptStepsAside,
     testSettingsAreOnlyRewrittenWhenMigrationIsNeeded
   ];
   for (const test of tests) {

@@ -59,6 +59,46 @@ if (!globalThis.SMS) {
     }
   }
 
+  /* Runs inside the page, in the extension's isolated world. */
+  function probeCopy() {
+    if (typeof globalThis.__SMS_EVICT__ === "function") return "evictable";
+    if (typeof __smsSkip === "function") return "legacy";
+    return "none";
+  }
+
+  /* Tabs that were open when the extension was installed or updated do not
+     get the content script until they reload. Put it into every frame that
+     has none, and into frames whose copy knows how to step aside. A frame
+     that still has an older copy without that ability is left alone,
+     because two copies would both add the signature. Those tabs need a
+     refresh. */
+  async function injectIntoOpenTabs() {
+    var browserApi = SMS.api();
+    if (!browserApi.scripting || !browserApi.tabs) return;
+    var patterns = [];
+    SMS.SITES.forEach(function (site) {
+      site.matches.forEach(function (pattern) { patterns.push(pattern); });
+    });
+    var tabs = await SMS.call(function (done) { browserApi.tabs.query({ url: patterns }, done); });
+    for (var i = 0; i < (tabs || []).length; i += 1) {
+      var tabId = tabs[i].id;
+      if (tabId == null || tabs[i].discarded) continue;
+      try {
+        var probed = await SMS.call(function (done) {
+          browserApi.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: probeCopy }, done);
+        });
+        var frames = [];
+        (probed || []).forEach(function (item) {
+          if (item && (item.result === "none" || item.result === "evictable")) frames.push(item.frameId);
+        });
+        if (!frames.length) continue;
+        await SMS.call(function (done) {
+          browserApi.scripting.executeScript({ target: { tabId: tabId, frameIds: frames }, files: ["shared.js", "content.js"] }, done);
+        });
+      } catch (err) {}
+    }
+  }
+
   async function boot() {
     var settings = SMS.defaultSettings();
     try {
@@ -95,7 +135,9 @@ if (!globalThis.SMS) {
   function listen() {
     var browserApi = SMS.api();
     if (browserApi.runtime && browserApi.runtime.onInstalled) {
-      browserApi.runtime.onInstalled.addListener(function () { boot(); });
+      browserApi.runtime.onInstalled.addListener(function () {
+        boot().then(function () { return injectIntoOpenTabs(); }).catch(function () {});
+      });
     }
     if (browserApi.runtime && browserApi.runtime.onStartup) {
       browserApi.runtime.onStartup.addListener(function () { boot(); });
