@@ -23,7 +23,7 @@
             <input id="global-enabled" type="checkbox" />
             <span>
               <strong>Extension on</strong>
-              <small class="hint">Checked sites get the signature at submit time.</small>
+              <small class="hint" id="badge-note">The toolbar badge matches this switch.</small>
             </span>
           </label>
         </div>
@@ -31,16 +31,17 @@
 
       <section class="card">
         <h2>Sites</h2>
-        <p class="hint">Only checked sites are signed. Unchecked sites post exactly what you type.</p>
+        <p class="hint">A check means the site is not off. The full Off / posts / replies choice is on the options page.</p>
         <div id="site-list"></div>
         <p id="custom-empty" class="hint">Extra sites you add in options show up here.</p>
       </section>
 
       <section class="card">
         <label class="field">
-          <span>Signature</span>
-          <textarea id="signature" rows="4" placeholder="Your name, a short sign-off, or a link"></textarea>
+          <span id="signature-label">Signature</span>
+          <textarea id="signature" rows="4" maxlength="1500" placeholder="Your name, a short sign-off, or a link"></textarea>
         </label>
+        <p id="signature-note" class="hint"></p>
         <p id="empty-note" class="banner">Write a signature and it will be appended the next time you post on a checked site.</p>
       </section>
 
@@ -49,6 +50,7 @@
         <button id="open-options" class="solid" type="button">Options</button>
       </div>
     </main>
+    <script src="shared.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

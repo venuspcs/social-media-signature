@@ -1,1 +1,169 @@
-"use strict";(()=>{function u(){let e=globalThis,t=e.browser??e.chrome;if(!t)throw new Error("Extension APIs are unavailable in this context.");return t}function l(e){return new Promise((t,n)=>{let a=!1,o=r=>{a||(a=!0,t(r))},i=r=>{a||(a=!0,n(r instanceof Error?r:new Error(String(r))))};try{let r=e(c=>{let s=u().runtime?.lastError;s?.message?i(new Error(s.message)):o(c)});r&&typeof r.then=="function"&&r.then(o,i)}catch(r){i(r)}})}var b={sites:[{id:"x",label:"X",blurb:"Posts and replies on x.com and twitter.com",hosts:["x.com","twitter.com"],matches:["*://x.com/*","*://*.x.com/*","*://twitter.com/*","*://*.twitter.com/*"],limitNote:"Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn."},{id:"nextdoor",label:"Nextdoor",blurb:"Posts and comments on nextdoor.com",hosts:["nextdoor.com"],matches:["*://nextdoor.com/*","*://*.nextdoor.com/*"],limitNote:"Neighbor posts are limited to about 8,192 characters."},{id:"pickax",label:"Pickax",blurb:"Posts, replies, and article editors on pickax.com",hosts:["pickax.com","pickax.app"],matches:["*://pickax.com/*","*://*.pickax.com/*","*://pickax.app/*","*://*.pickax.app/*"],limitNote:"No character cap is enforced here yet. Confirm the live composer if a post is cut off."}]};var p=b.sites;function w(e){return`c-${e.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)}`}function P(e){return`sms-${e.toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,70)}`}var d="settings",E=1500,L=["blank-line","em-dash","newline","custom"],R=["warn","trim","skip"],T=["all","skip-replies","replies-only"];function A(){return{enabled:!0,overrideSignature:"",replyPolicy:"inherit"}}function h(){let e={};for(let t of p)e[t.id]=A();return{version:1,globalEnabled:!0,signature:"",separator:"blank-line",customSeparator:" \u2014 ",replyPolicy:"all",lengthPolicy:"warn",manualShortcutEnabled:!1,debug:!1,sites:e,customSites:[]}}function f(e){return String(e??"").replace(/\u0000/g,"").slice(0,E)}function k(e,t){return e==="inherit"||e==="all"||e==="skip-replies"||e==="replies-only"?e:t}function $(e,t){let n=e??{};return{enabled:typeof n.enabled=="boolean"?n.enabled:t,overrideSignature:f(n.overrideSignature),replyPolicy:k(n.replyPolicy,"inherit")}}function I(e){if(!e||typeof e!="object")return null;let t=e,n=String(t.host??"").trim().toLowerCase();if(!n||!/^[a-z0-9.-]+$/.test(n))return null;let a=Array.isArray(t.matchPatterns)?t.matchPatterns.map(i=>String(i)).filter(i=>i.startsWith("*://")&&i.length<200).slice(0,4):[`*://${n}/*`,`*://*.${n}/*`],o=typeof t.maxLength=="number"&&t.maxLength>0?Math.min(Math.floor(t.maxLength),1e5):null;return{id:String(t.id||w(n)).slice(0,80),label:String(t.label||n).slice(0,80),host:n,matchPatterns:a,enabled:t.enabled!==!1,overrideSignature:f(t.overrideSignature),replyPolicy:k(t.replyPolicy,"inherit"),enterSubmits:t.enterSubmits===!0,maxLength:o}}function g(e){let t=h(),n=e??{},a={};for(let r of p)a[r.id]=$(n.sites?.[r.id],!0);let o=new Set,i=[];for(let r of Array.isArray(n.customSites)?n.customSites:[]){let c=I(r);if(!(!c||o.has(c.id)||o.has(c.host))&&(o.add(c.id),o.add(c.host),i.push(c),i.length>=20))break}return{version:1,globalEnabled:n.globalEnabled!==!1,signature:f(n.signature),separator:L.includes(n.separator)?n.separator:t.separator,customSeparator:String(n.customSeparator??t.customSeparator).slice(0,40),replyPolicy:T.includes(n.replyPolicy)?n.replyPolicy:t.replyPolicy,lengthPolicy:R.includes(n.lengthPolicy)?n.lengthPolicy:t.lengthPolicy,manualShortcutEnabled:n.manualShortcutEnabled===!0,debug:n.debug===!0,sites:a,customSites:i}}async function m(){let e=await l(t=>{u().storage.sync.get(d,t)});return g(e?.[d])}async function x(e){let t=g(e);await l(n=>{u().storage.sync.set({[d]:t},n)})}async function z(){let e=await m();(await l(n=>{u().storage.sync.get("settings",n)}))?.settings||await x(g(e??h()))}async function S(e){let t=u(),n=e??await m(),o=(await l(s=>{t.scripting.getRegisteredContentScripts(s)})??[]).map(s=>s.id).filter(s=>s.startsWith("sms-c-"));o.length&&await l(s=>{t.scripting.unregisterContentScripts({ids:o},s)});let i=await l(s=>{t.permissions.getAll(s)}),r=new Set(i?.origins??[]),c=[];for(let s of n.customSites){if(!s.enabled)continue;let y=s.matchPatterns.filter(v=>r.has(v)||r.has("*://*/*")||r.has("<all_urls>"));y.length&&c.push({id:P(s.id),matches:y,js:["content.js"],runAt:"document_start",allFrames:!0,matchAboutBlank:!0})}c.length&&await l(s=>{t.scripting.registerContentScripts(c,s)})}function M(){let e=u();e.runtime?.onInstalled.addListener(()=>{z().catch(()=>{}),S().catch(()=>{})}),e.runtime?.onStartup.addListener(()=>{S().catch(()=>{})}),e.runtime?.onMessage.addListener((t,n,a)=>{if(t?.type==="sync-custom-scripts")return S().then(()=>a({ok:!0})).catch(o=>a({ok:!1,error:o instanceof Error?o.message:String(o)})),!0}),e.commands?.onCommand.addListener(t=>{t==="insert-signature"&&(async()=>{if(!(await m()).manualShortcutEnabled)return;let o=(await l(i=>{e.tabs.query({active:!0,currentWindow:!0},i)}))?.[0]?.id;if(o!=null)try{await l(i=>{e.tabs.sendMessage(o,{type:"insert-manual"},i)})}catch{}})()})}M();})();
+"use strict";
+if (!globalThis.SMS) {
+  importScripts("shared.js");
+}
+
+(function () {
+  var SMS = globalThis.SMS;
+  var lastToggle = 0;
+
+  function badgeColor(enabled) {
+    return enabled ? "#2f6f4e" : "#6b3a32";
+  }
+
+  async function updateBadge(enabled) {
+    var action = SMS.api().action;
+    if (!action) return;
+    var text = enabled ? "ON" : "OFF";
+    await SMS.call(function (done) { action.setBadgeText({ text: text }, done); });
+    await SMS.call(function (done) { action.setBadgeBackgroundColor({ color: badgeColor(enabled) }, done); });
+    if (action.setBadgeTextColor) {
+      try {
+        await SMS.call(function (done) { action.setBadgeTextColor({ color: "#f3efe6" }, done); });
+      } catch (err) {}
+    }
+    await SMS.call(function (done) {
+      action.setTitle({ title: "Social Media Signature Tool — " + text }, done);
+    });
+  }
+
+  async function registerCustomScripts(settings) {
+    var browserApi = SMS.api();
+    var existing = await SMS.call(function (done) { browserApi.scripting.getRegisteredContentScripts(done); });
+    var ids = (existing || []).map(function (script) { return script.id; }).filter(function (id) { return id.indexOf("sms-") === 0; });
+    if (ids.length) {
+      await SMS.call(function (done) { browserApi.scripting.unregisterContentScripts({ ids: ids }, done); });
+    }
+    var granted = await SMS.call(function (done) { browserApi.permissions.getAll(done); });
+    var origins = new Set((granted && granted.origins) || []);
+    var scripts = [];
+    var sites = (settings && settings.customSites) || [];
+    for (var i = 0; i < sites.length; i += 1) {
+      var site = sites[i];
+      if (!site.enabled) continue;
+      var matches = (site.matchPatterns || []).filter(function (pattern) {
+        return origins.has(pattern) || origins.has("*://*/*") || origins.has("<all_urls>");
+      });
+      if (!matches.length) continue;
+      scripts.push({
+        id: SMS.scriptId(site.id),
+        matches: matches,
+        js: ["shared.js", "content.js"],
+        runAt: "document_start",
+        allFrames: true,
+        matchAboutBlank: true
+      });
+    }
+    if (scripts.length) {
+      await SMS.call(function (done) { browserApi.scripting.registerContentScripts(scripts, done); });
+    }
+  }
+
+  async function boot() {
+    var settings = SMS.defaultSettings();
+    try {
+      settings = await SMS.loadSettings();
+      settings = await SMS.saveSettings(settings);
+    } catch (err) {
+      console.error("[Social Media Signature] Could not migrate settings.", err);
+    }
+    try { await updateBadge(settings.globalEnabled !== false); } catch (err) {}
+    try { await registerCustomScripts(settings); } catch (err) {}
+    return settings;
+  }
+
+  async function toggleEnabled() {
+    var now = Date.now();
+    if (now - lastToggle < 400) {
+      var current = await SMS.loadSettings();
+      return current;
+    }
+    lastToggle = now;
+    var settings = await SMS.loadSettings();
+    settings.globalEnabled = settings.globalEnabled === false;
+    settings = await SMS.saveSettings(settings);
+    await updateBadge(settings.globalEnabled !== false);
+    return settings;
+  }
+
+  async function refreshBadge() {
+    var settings = await SMS.loadSettings();
+    await updateBadge(settings.globalEnabled !== false);
+    return settings;
+  }
+
+  function listen() {
+    var browserApi = SMS.api();
+    if (browserApi.runtime && browserApi.runtime.onInstalled) {
+      browserApi.runtime.onInstalled.addListener(function () { boot(); });
+    }
+    if (browserApi.runtime && browserApi.runtime.onStartup) {
+      browserApi.runtime.onStartup.addListener(function () { boot(); });
+    }
+    if (browserApi.storage && browserApi.storage.onChanged) {
+      browserApi.storage.onChanged.addListener(function (changes, area) {
+        if (area === "sync" && changes.settings) {
+          var next = changes.settings.newValue;
+          var enabled = !next || next.globalEnabled !== false;
+          updateBadge(enabled).catch(function () {});
+        }
+      });
+    }
+    if (browserApi.commands && browserApi.commands.onCommand) {
+      browserApi.commands.onCommand.addListener(function (command) {
+        if (command === "toggle-extension") {
+          toggleEnabled().catch(function (err) {
+            console.error("[Social Media Signature] Could not toggle the extension.", err);
+          });
+          return;
+        }
+        if (command !== "insert-signature") return;
+        (async function () {
+          var settings = await SMS.loadSettings();
+          if (!settings.manualShortcutEnabled) return;
+          var tabs = await SMS.call(function (done) {
+            browserApi.tabs.query({ active: true, currentWindow: true }, done);
+          });
+          var tabId = tabs && tabs[0] && tabs[0].id;
+          if (tabId == null) return;
+          try {
+            await SMS.call(function (done) {
+              browserApi.tabs.sendMessage(tabId, { type: "insert-manual" }, done);
+            });
+          } catch (err) {}
+        })();
+      });
+    }
+    if (browserApi.runtime && browserApi.runtime.onMessage) {
+      browserApi.runtime.onMessage.addListener(function (message, sender, respond) {
+        if (!message || !message.type) return undefined;
+        if (message.type === "sync-custom-scripts") {
+          SMS.loadSettings().then(registerCustomScripts).then(function () { respond({ ok: true }); }).catch(function (err) {
+            respond({ ok: false, error: err instanceof Error ? err.message : String(err) });
+          });
+          return true;
+        }
+        if (message.type === "refresh-badge") {
+          refreshBadge().then(function (settings) {
+            respond({ ok: true, globalEnabled: settings.globalEnabled !== false });
+          }).catch(function (err) {
+            respond({ ok: false, error: err instanceof Error ? err.message : String(err) });
+          });
+          return true;
+        }
+        if (message.type === "toggle-extension") {
+          toggleEnabled().then(function (settings) {
+            respond({ ok: true, globalEnabled: settings.globalEnabled !== false });
+          }).catch(function (err) {
+            respond({ ok: false, error: err instanceof Error ? err.message : String(err) });
+          });
+          return true;
+        }
+        return undefined;
+      });
+    }
+  }
+
+  listen();
+  boot();
+})();
