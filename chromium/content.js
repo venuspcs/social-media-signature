@@ -1,41 +1,1344 @@
-var __smsSkip=function(ev){try{var h=location.hostname,p=location.pathname;if(/(^|\.)(x|twitter)\.com$/.test(h)){if(/^\/(messages|i\/chat|chat|i\/grok|grok|i\/messages)(\/|$)/i.test(p))return true;}var t=ev&&ev.target&&ev.target.closest?ev.target:document.activeElement;var a=document.activeElement;var els=[t,a];for(var i=0;i<els.length;i++){var el=els[i];if(!el||!el.closest)continue;if(el.closest('[data-testid*="dm" i],[data-testid*="chat" i],[data-testid*="grok" i],[aria-label*="message" i][role="textbox"],[placeholder*="message" i],[aria-label*="chat" i],[aria-label*="grok" i]'))return true;}}catch(e){}return false;};
-"use strict";(()=>{var Nt={sites:[{id:"x",label:"X",blurb:"Posts and replies on x.com and twitter.com",hosts:["x.com","twitter.com"],matches:["*://x.com/*","*://*.x.com/*","*://twitter.com/*","*://*.twitter.com/*"],limitNote:"Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn."},{id:"nextdoor",label:"Nextdoor",blurb:"Posts and comments on nextdoor.com",hosts:["nextdoor.com"],matches:["*://nextdoor.com/*","*://*.nextdoor.com/*"],limitNote:"Neighbor posts are limited to about 8,192 characters."},{id:"pickax",label:"Pickax",blurb:"Posts, replies, and article editors on pickax.com",hosts:["pickax.com","pickax.app"],matches:["*://pickax.com/*","*://*.pickax.com/*","*://pickax.app/*","*://*.pickax.app/*"],limitNote:"No character cap is enforced here yet. Confirm the live composer if a post is cut off."}]};var G=Nt.sites;function A(t){let e=G.find(n=>n.id===t);if(!e)throw new Error(`Unknown site: ${t}`);return e}function X(t,e){let n=t.trim().toLowerCase().replace(/\.$/,""),r=e.trim().toLowerCase().replace(/^\*\./,"").replace(/\.$/,"");return!n||!r?!1:n===r||n.endsWith(`.${r}`)}function It(t){return`c-${t.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)}`}function d(t,e){if(t){let o=t.composedPath().filter(i=>i.nodeType===Node.ELEMENT_NODE);if(o.length)return o}let n=[],r=e??null;for(;r;)n.push(r),r=r.parentElement;return n}function m(t){let e=t.getAttribute("aria-label");if(e?.trim())return e.trim();let n=t.getAttribute("aria-labelledby");if(n){let r=t.ownerDocument,o=n.split(/\s+/).map(i=>r.getElementById(i)?.textContent??"").join(" ").trim();if(o)return o}return(t.innerText||t.textContent||"").replace(/\s+/g," ").trim()}function E(t){return t instanceof HTMLButtonElement&&t.disabled||t.disabled?!0:t.getAttribute("aria-disabled")==="true"}function b(t){return t.getAttribute("role")==="searchbox"||t.getAttribute("role")==="combobox"||t.closest('[role="search"]')||t.closest("[data-sms-skip]")?!0:`${t.getAttribute("aria-label")??""} ${t.getAttribute("placeholder")??""} ${t.getAttribute("data-placeholder")??""}`.toLowerCase().includes("search")}var $e=/^(post|reply|comment|publish|send|share)$/i,Oe=/^(post|reply|comment|send|share|answer|publish)(?:\s+(?:comment|reply|answer|post)s?)?$/i;function Kt(t){return t.replace(/[\u200b-\u200d\ufeff]/g,"").replace(/\s+/g," ").trim()}function k(t){return $e.test(Kt(t))}function W(t){return Oe.test(Kt(t))}function y(t){if(!(t instanceof HTMLElement)||t.closest("[data-sms-skip]"))return null;if(t instanceof HTMLTextAreaElement)return t.disabled||t.readOnly?null:t;if(t instanceof HTMLInputElement||!t.isContentEditable&&t.getAttribute("contenteditable")==null)return null;let e=t.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]');return e&&!e.closest("[data-sms-skip]")?e:t.isContentEditable?t:null}function w(t){if(t instanceof HTMLButtonElement||t.getAttribute("role")==="button")return!0;let e=t.getAttribute("type");return t instanceof HTMLInputElement&&(e==="submit"||e==="button")}function p(t,e){return t.find(e)??null}function z(t){return t.ownerDocument.defaultView??window}function Y(t){let e=[];return t instanceof HTMLElement&&Dt(t)&&e.push(t),t.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]').forEach(n=>{Dt(n)&&e.push(n)}),t.querySelectorAll("iframe").forEach(n=>{try{let r=n.contentDocument?.body;r&&r.nodeType===Node.ELEMENT_NODE&&r.classList.contains("mce-content-body")&&r.isContentEditable&&e.push(r)}catch{}}),e}function Dt(t){return t.closest("[data-sms-skip]")?!1:t instanceof HTMLTextAreaElement?!t.disabled&&!t.readOnly:t.isContentEditable}function $t(t,e){if(!e)return!1;let n=y(e)??e;return t===n||t.contains(n)||n.contains(t)}function Ot(t,e){let n=t.getBoundingClientRect(),r=e.getBoundingClientRect();if(n.width===0&&n.height===0||r.width===0&&r.height===0)return Number.POSITIVE_INFINITY;let o=Math.max(n.left-r.right,r.left-n.right,0),i=Math.max(n.top-r.bottom,r.top-n.bottom,0);return Math.hypot(o,i)}function B(t,e){let n=y(e)??e;if(!n.isConnected||!t.isConnected)return!1;if(t.contains(n)||n.contains(t))return!0;let r=n.closest('[role="dialog"], [aria-modal="true"]');if(r&&(r.contains(t)||Ot(r,t)<160)||n.closest("form")?.contains(t))return!0;let i=n;for(let s=0;s<8&&i;s+=1){if(i.contains(t)&&i!==i.ownerDocument.body&&i!==i.ownerDocument.documentElement&&Y(i).length<=3)return!0;i=i.parentElement}return Ot(n,t)<360}function H(t,e,n){let r=n?y(n)??n:null,o=t,i=null,s=0;for(;o&&s<16;){let a=Y(o).filter(l=>l!==t&&e(l));if(a.length===1){if(!r||$t(a[0],r))return a[0];i||(i=a[0])}else if(!i&&r){let l=a.find(c=>$t(c,r));if(l)return l}if(o===t.ownerDocument.body)break;o=o.parentElement,s+=1}return i||(r&&e(r)&&B(t,r)?r:null)}function _(t){if(!t)return null;let e=y(t)??t,n="";return e.getAttribute("data-lexical-editor")==="true"?n="lexical":e.classList.contains("public-DraftEditor-content")||e.querySelector('[data-block="true"]')?n="draft":e.getAttribute("data-slate-editor")==="true"||e.getAttribute("data-slate-editor")===""?n="slate":e.classList.contains("mce-content-body")?n="tinymce":e.closest(".px-inline-editor")&&(n="pickax"),{tag:e.tagName.toLowerCase(),role:e.getAttribute("role")??"",label:(e.getAttribute("aria-label")??"").slice(0,120),placeholder:(e.getAttribute("aria-placeholder")??e.getAttribute("placeholder")??e.getAttribute("data-placeholder")??"").slice(0,120),testId:(e.getAttribute("data-testid")??"").slice(0,80),editor:n}}function j(t){return t?{tag:t.tagName.toLowerCase(),role:t.getAttribute("role")??"",name:m(t).replace(/[\u200b-\u200d\ufeff]/g,"").trim().slice(0,80),testId:(t.getAttribute("data-testid")??"").slice(0,80)}:null}var ut=A("facebook");function Ke(t){if(/^\/messages(\/|$)/.test(location.pathname))return!0;let e=(t.getAttribute("aria-label")??"").toLowerCase();return!!(e==="message"||e.startsWith("message ")||t.closest('[aria-label*="Messenger" i], [data-pagelet*="ChatTab"]'))}function J(t){let e=y(t)??t;if(!e.isContentEditable)return"ignore";let n=e.getAttribute("data-lexical-editor")==="true";if(e.getAttribute("role")!=="textbox"&&!n||b(e)||Ke(e))return"ignore";let r=`${e.getAttribute("aria-label")??""} ${e.getAttribute("aria-placeholder")??""} ${e.getAttribute("placeholder")??""}`.toLowerCase();return/comment|reply|answer/.test(r)?"comment":/on your mind|create a (public )?post|write something|start a post|what are you thinking/.test(r)?"post":n||r?"unknown":"ignore"}function Ft(t,e){let n=e==="comment";return{element:t,isReply:n,maxLength:n?8e3:63206,urlWeight:!1,enterBehavior:n?"submit":"newline"}}var Wt={id:ut.id,label:ut.label,hosts:ut.hosts,findComposer(t){let e=d(t.event,t.element??t.lastFocused),n=p(e,r=>J(r)!=="ignore");return n?Ft(n,J(n)):null},findSubmit(t){let e=d(t.event,t.element),n=p(e,l=>w(l)&&W(m(l)));if(!n||E(n))return null;let r=H(n,l=>J(l)!=="ignore",t.lastFocused);if(!r)return null;let o=J(r),i=m(n).replace(/[\u200b-\u200d\ufeff]/g,"").replace(/\s+/g," ").trim().toLowerCase(),s=/^(comment|reply|answer|post comment|post reply|post answer)$/.test(i);return{button:n,composer:Ft(r,o==="unknown"&&s?"comment":o)}}};var dt=A("nextdoor");function pt(t){return`${t.getAttribute("data-testid")??""} ${t.getAttribute("aria-label")??""} ${t.getAttribute("placeholder")??""}`.toLowerCase()}function Qt(t){return(t.getAttribute("data-testid")??"")==="comment-add-reply-input"?!0:/comment|reply/.test(pt(t))}function Fe(t){return!!(t.getAttribute("data-slate-editor")!=null||t.classList.contains("public-DraftEditor-content")||t.getAttribute("data-lexical-editor")==="true")}function zt(t,e){if(t instanceof HTMLTextAreaElement){if(t.disabled||t.readOnly||b(t))return!1;let r=pt(t);return r.includes("search")?!1:Qt(t)||/composer|post|share|story|neighbor|comment|reply/.test(r)?!0:e}return!t.isContentEditable||b(t)||pt(t).includes("message")?!1:t.getAttribute("role")==="textbox"||Fe(t)?!0:e}function We(t){if((t.getAttribute("data-testid")??"")==="inline-composer-reply-button")return!0;if(!w(t))return!1;let n=m(t).replace(/[\u200b-\u200d\ufeff]/g,"").trim();return k(n)?!0:/^next$/i.test(n)?!!t.closest('[role="dialog"], form, [data-testid*="composer" i]'):!1}function jt(t){let e=Qt(t);return{element:t,isReply:e,maxLength:8192,urlWeight:!1,enterBehavior:e?"submit":"newline"}}var Ut={id:dt.id,label:dt.label,hosts:dt.hosts,findComposer(t){let e=d(t.event,t.element??t.lastFocused),n=p(e,r=>zt(r,!1));return n?jt(n):null},findSubmit(t){let e=d(t.event,t.element),n=p(e,We);if(!n||E(n))return null;let r=H(n,s=>zt(s,!0),t.lastFocused);if(!r)return null;let o=jt(r);return((n.getAttribute("data-testid")??"")==="inline-composer-reply-button"||/reply|comment/.test(m(n).toLowerCase()))&&(o.isReply=!0,o.enterBehavior="submit"),{button:n,composer:o}}};var mt=A("pickax");function ft(t){let e=t instanceof HTMLTextAreaElement?t.placeholder:"";return`${t.getAttribute("aria-label")??""} ${t.getAttribute("placeholder")??""} ${t.getAttribute("data-placeholder")??""} ${e} ${t.getAttribute("name")??""}`.toLowerCase()}function Gt(t){return!!t.closest(".px-inline-editor")||t.hasAttribute("data-placeholder")}function ze(t){if(!w(t))return!1;let e=m(t).replace(/[\u200b-\u200d\ufeff]/g,"").trim();return k(e)?!0:/^(post anyways|update post)$/i.test(e)}function Vt(t,e){if(t.closest("[data-sms-skip]")||b(t))return!1;if(t.classList.contains("mce-content-body")&&t.isContentEditable)return!0;if(t instanceof HTMLTextAreaElement){if(t.disabled||t.readOnly)return!1;let o=ft(t);return/search|email|password/.test(o)?!1:/post|reply|comment|article|write|publish|caption/.test(o)?!0:e}if(!t.isContentEditable)return!1;let n=ft(t);return/message|search|email|password/.test(n)?!1:Gt(t)||t.getAttribute("role")==="textbox"||t.getAttribute("data-lexical-editor")==="true"||t.getAttribute("data-slate-editor")!=null?!0:e}function qt(t){let e=ft(t),n=/reply|comment/.test(e),r=Gt(t);return{element:t,isReply:n,maxLength:r?1e3:null,urlWeight:!1,enterBehavior:r?"submit":"newline"}}var Xt={id:mt.id,label:mt.label,hosts:mt.hosts,findComposer(t){let e=d(t.event,t.element??t.lastFocused),n=p(e,r=>Vt(r,!1));return n?qt(n):null},findSubmit(t){let e=d(t.event,t.element),n=p(e,ze);if(!n||E(n))return null;let r=H(n,i=>Vt(i,!0),t.lastFocused);if(!r)return null;let o=qt(r);return/reply|comment/.test(m(n).toLowerCase())&&(o.isReply=!0),{button:n,composer:o}}};var Z=[];function N(t){let e=Z.findIndex(n=>n.id===t.id);e>=0?Z[e]=t:Z.push(t)}function Yt(t){let e=t.trim().toLowerCase();return e?Z.find(n=>n.hosts.some(r=>X(e,r)))??null:null}function g(t){return t.replace(/\u00a0/g," ").replace(/\r\n/g,`
-`).replace(/[ \t]+\n/g,`
-`).replace(/\n+$/g,"")}function Jt(t){return g(t).split(`
-`).map(e=>e.trim()).filter(e=>e.length>0)}function gt(t){return t.replace(/\u00a0/g," ").replace(/[\u200b-\u200d\ufeff]/g,"").replace(/\r\n/g,`
-`).split(`
-`).map(e=>e.replace(/[ \t]+/g," ").trim()).filter(e=>e.length>0)}function je(t,e){if(t===e)return!0;let n=/https?:\/\/[^\s]+/.exec(e);if(!n)return!1;let r=n[0].replace(/[),.;!?]+$/,"");return t.includes(r)}function Zt(t,e,n){let r=gt(t),o=gt(e+n);if(!o.length)return gt(e).join(`
-`)===r.join(`
-`);if(r.length===1&&o.length>1)return!1;let i=0;for(let s of o){let a=r.slice(i).findIndex(l=>je(l,s));if(a<0)return!1;i+=a+1}return!0}function tt(t,e,n){let r=g(t),o=g(e+n);if(r===o)return!0;if(!g(n))return r===g(e);let s=Jt(t),a=Jt(e+n);return a.length?s.join(`
-`)===a.join(`
-`):r===g(e)}function Qe(t){let e=t.querySelectorAll('[data-text="true"]');return e.length?Array.from(e).map(n=>(n.textContent??"").replace(/\u00a0/g," ")).join(""):""}function Ue(t){let n=(t.classList.contains("public-DraftEditor-content")?t:t.querySelector(".public-DraftEditor-content"))??(t.querySelector('[data-block="true"]')?t:null);if(n){let s=n.querySelectorAll('[data-block="true"]');if(s.length)return Array.from(s).map(Qe).join(`
-`)}let r=t.getAttribute("data-lexical-editor")==="true"?t:t.querySelector('[data-lexical-editor="true"]');if(!r&&!t.querySelector('[data-lexical-text="true"]'))return null;let o=r??t,i=o.querySelectorAll(":scope > p").length?o.querySelectorAll(":scope > p"):o.querySelectorAll(":scope > div, :scope > p, :scope > li, :scope > h1, :scope > h2");if(!i.length){let s=o.querySelector('[data-lexical-text="true"]');return s?(s.textContent??"").replace(/\u00a0/g," "):null}return Array.from(i).map(s=>(s.textContent??"").replace(/\u00a0/g," ").replace(/\n/g,"")).join(`
-`)}function T(t){if(t instanceof HTMLTextAreaElement||t instanceof HTMLInputElement)return t.value;let e=Ue(t);if(e!=null)return e;let n=(t.innerText||t.textContent||"").replace(/\u00a0/g," ");return n.endsWith(`
-`)?/(<br\s*\/?>|<\/(div|p|li)>)\s*$/i.test(t.innerHTML)?n:n.replace(/\n$/,""):n}function ne(t){return!!(t.classList.contains("public-DraftEditor-content")||t.querySelector('[data-block="true"], [data-text="true"], [data-lexical-text="true"]')||t.getAttribute("data-lexical-editor")==="true")}function et(t){let e=t.ownerDocument;if(!e)return null;let n=e.createTreeWalker(t,NodeFilter.SHOW_TEXT),r=null;for(;n.nextNode();){let o=n.currentNode;o instanceof Text&&(r=o)}return r}function te(t,e){let n=t.querySelectorAll(e);for(let r=n.length-1;r>=0;r-=1){let o=et(n[r]);if(o)return o}return null}function bt(t){let e=t.ownerDocument,n=z(t);t.focus();let r=n.getSelection?.();if(!r)return;let o=e.createRange(),i=t.querySelectorAll('[data-block="true"]'),s=i.item(i.length-1),a=(s?et(s):null)??te(t,'[data-text="true"]')??te(t,'[data-lexical-text="true"]')??et(t);a?(o.setStart(a,a.data.length),o.collapse(!1)):s?(o.selectNodeContents(s),o.collapse(!1)):(o.selectNodeContents(t),o.collapse(!1)),r.removeAllRanges(),r.addRange(o),e.dispatchEvent(new Event("selectionchange",{bubbles:!0}))}function ee(t){let e=t.ownerDocument,n=z(t);t.focus();let r=n.getSelection?.();if(!r)return;let o=e.createRange();o.selectNodeContents(t),r.removeAllRanges(),r.addRange(o),e.dispatchEvent(new Event("selectionchange",{bubbles:!0}))}function re(t){return!!t.closest('.link-preview, [data-lexical-decorator="true"], [data-testid*="link-preview" i]')}function S(t){let e=Array.from(t.querySelectorAll("p")).filter(n=>t.contains(n)&&!re(n));return e.length?e.map(n=>(n.innerText||n.textContent||"").replace(/\u00a0/g," ").replace(/\n/g,"")).join(`
-`):T(t)}function ht(t,e,n){return Zt(S(t),e,n)}function Ve(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}function oe(t){return t?`<p><span style="white-space:pre-wrap">${Ve(t)}</span></p>`:"<p><br></p>"}function qe(t){let e=t.split(`
-`);return e[0]===""&&e.shift(),e.map(n=>oe(n)).join("")}function Ge(t){return t?t.split(`
-`).map(e=>oe(e)).join(""):"<p><br></p>"}function ie(t,e,n){let r=new DataTransfer;r.setData("text/plain",e),r.setData("text/html",n);let o;try{o=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0,clipboardData:r})}catch{o=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0})}return o.clipboardData||Object.defineProperty(o,"clipboardData",{configurable:!0,value:r}),!t.dispatchEvent(o)}function se(t,e){let n=new DataTransfer;n.setData("text/plain",e);let r;try{r=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0,clipboardData:n})}catch{r=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0})}return r.clipboardData||Object.defineProperty(r,"clipboardData",{configurable:!0,value:n}),!t.dispatchEvent(r)}function Xe(t,e){let n=t.ownerDocument;try{n.execCommand("insertText",!1,e)}catch{}}function Ye(t){let e=z(t).getSelection?.();if(!e||e.rangeCount===0||!e.isCollapsed)return!1;let n=e.anchorNode;return!!(n&&(n===t||t.contains(n)))}function I(){return new Promise(t=>{requestAnimationFrame(()=>t())})}function ae(t){let e=Array.from(t.querySelectorAll("p")).filter(l=>!re(l)),n=e[e.length-1];if(!n){bt(t);return}let r=t.ownerDocument,o=z(t);t.focus();let i=o.getSelection?.();if(!i)return;let s=r.createRange(),a=et(n);a?(s.setStart(a,a.data.length),s.collapse(!1)):(s.selectNodeContents(n),s.collapse(!1)),i.removeAllRanges(),i.addRange(s),r.dispatchEvent(new Event("selectionchange",{bubbles:!0}))}async function yt(t,e){ae(t),await I(),await I(),ie(t,e,qe(e))}function le(t,e){let n=e.split(/(\n)/);for(let r of n){if(!r)continue;ae(t);let o=t.ownerDocument;if(r===`
-`){let i=!1;try{i=o.execCommand("insertParagraph")}catch{i=!1}if(!i)try{o.execCommand("insertLineBreak")}catch{}continue}try{o.execCommand("insertText",!1,r)}catch{}}}function xt(t,e,n="default"){if(!e)return;if(t instanceof HTMLTextAreaElement||t instanceof HTMLInputElement){Ze(t,e);return}if(n==="paragraphs"){yt(t,e);return}let r=T(t);bt(t),!se(t,e)&&(tt(T(t),r,e)||g(T(t))===g(r)&&(ne(t)||Je(t,e)))}function Je(t,e){let n=t.ownerDocument;Ye(t)||bt(t);let r=e.split(`
-`);for(let o=0;o<r.length;o+=1){o>0&&(n.execCommand("insertParagraph",!1)||n.execCommand("insertLineBreak",!1));let i=r[o];i&&n.execCommand("insertText",!1,i)}}async function D(t,e,n="default"){if(t instanceof HTMLTextAreaElement||t instanceof HTMLInputElement){let o=t instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(o,"value")?.set?.call(t,e),t.dispatchEvent(new InputEvent("input",{bubbles:!0,inputType:"insertText",data:e}));return}if(g(T(t))===g(e))return;if(ee(t),await I(),await I(),!e){try{t.ownerDocument.execCommand("delete",!1)}catch{}return}n==="paragraphs"?ie(t,e,Ge(e)):se(t,e),await I(),await I();let r=n==="paragraphs"?S(t):T(t);g(r)!==g(e)&&(ne(t)||e.includes(`
-`)||(ee(t),Xe(t,e)))}function Ze(t,e){let n=t.ownerDocument;t.focus();let r=t.value.length;try{t.setSelectionRange(r,r)}catch{}let o=!1;try{o=n.execCommand("insertText",!1,e)}catch{o=!1}if(o&&t.value.endsWith(e))return;let i=t instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,s=Object.getOwnPropertyDescriptor(i,"value"),a=t.selectionStart??t.value.length,l=t.selectionEnd??t.value.length,c=t.value.slice(0,a)+e+t.value.slice(l);t._valueTracker?.setValue(c),s?.set?.call(t,c);try{t.setSelectionRange(a+e.length,a+e.length)}catch{}t.dispatchEvent(new InputEvent("input",{bubbles:!0,inputType:"insertText",data:e}))}var Et=A("threads");function ce(t){return`${t.getAttribute("aria-label")??""} ${t.getAttribute("aria-placeholder")??""} ${t.getAttribute("placeholder")??""} ${t.getAttribute("data-placeholder")??""}`.toLowerCase()}function rt(t){if(y(t)!==t||!t.isContentEditable||b(t))return!1;let e=t.getAttribute("data-lexical-editor")==="true"||!!t.querySelector('[data-lexical-text="true"]');return!(t.getAttribute("role")!=="textbox"&&!e||/\bmessage\b/.test(ce(t)))}function P(t){if(/\breply\b/.test(ce(t)))return!0;let e=t.closest('[role="dialog"], [aria-modal="true"]'),n=`${e?.getAttribute("aria-label")??""} ${e?.querySelector('[role="heading"], h1, h2')?.textContent??""}`;return/\breply\b/i.test(n)}function tn(t){if(!w(t))return!1;if(k(m(t)))return!0;let e=(t.innerText||"").replace(/[\u200b-\u200d\ufeff]/g,"").replace(/\s+/g," ").trim();return k(e)}function wt(t){return{element:t,isReply:P(t),maxLength:500,urlWeight:!1,enterBehavior:"newline"}}function Tt(t){return Y(t).filter(rt)}function St(t){let e=t.filter(r=>S(r).trim().length>0),n=e.length>0?e:t;return n[n.length-1]??null}function nt(t){return t?.closest('[role="dialog"], [aria-modal="true"]')??null}function en(t,e){let n=e?y(e)??e:null,r=m(t).replace(/[\u200b-\u200d\ufeff]/g,"").trim().toLowerCase();if(n&&rt(n)&&B(t,n)){let i=nt(n);if(P(n)||r==="reply"||!i)return n;let a=Tt(i).filter(l=>!P(l));return a.length<=1?n:St(a)}let o=nt(t)??(n&&B(t,n)?nt(n):null);if(o){let i=Tt(o),s=i.filter(l=>!P(l)),a=St(s.length>0?s:i);if(a)return a}return H(t,rt,n)}var ue={id:Et.id,label:Et.label,hosts:Et.hosts,findComposer(t){let e=d(t.event,t.element??t.lastFocused),n=p(e,rt);if(!n)return null;let r=nt(n);if(!r)return wt(n);let o=Tt(r),i=P(n)?o.filter(P):o.filter(s=>!P(s));return wt(St(i.length>0?i:[n])??n)},findSubmit(t){let e=d(t.event,t.element),n=p(e,tn);if(!n||E(n))return null;let r=en(n,t.lastFocused);if(!r)return null;let o=wt(r);return m(n).replace(/[\u200b-\u200d\ufeff]/g,"").trim().toLowerCase()==="reply"&&(o.isReply=!0),{button:n,composer:o}}};var Lt=A("x");function nn(t){let e=t.getAttribute("data-testid")??"";if(e.startsWith("tweetTextarea_")&&!e.includes("dm"))return t;let n=t.closest('[data-testid^="tweetTextarea_"]');return!n||(n.getAttribute("data-testid")??"").includes("dm")?null:n}function ot(t){let e=nn(t);if(!e||b(e))return null;if(e.isContentEditable)return e;let n=e.querySelector('[contenteditable="true"], [contenteditable=""]');return!n||b(n)?null:n}function de(t){let n=(t.getAttribute("aria-label")??"").toLowerCase().includes("reply")||!!t.closest('[data-testid="inline_reply_offscreen"]');return{element:t,isReply:n,maxLength:280,urlWeight:!0,enterBehavior:"newline"}}var pe={id:Lt.id,label:Lt.label,hosts:Lt.hosts,findComposer(t){let e=d(t.event,t.element??t.lastFocused),n=p(e,o=>ot(o)!==null),r=n?ot(n):null;return r?de(r):null},findSubmit(t){let e=d(t.event,t.element),n=p(e,a=>{let l=a.getAttribute("data-testid");return l==="tweetButton"||l==="tweetButtonInline"});if(!n||E(n))return null;let r=n.closest('[role="dialog"], form, article, section')??n.ownerDocument.body,o=Array.from(r.querySelectorAll('[data-testid^="tweetTextarea_"]')),i=t.lastFocused?ot(t.lastFocused):null,s=(i&&r.contains(i)?i:null)??o.map(a=>ot(a)).find(a=>a!==null)??null;return s?{button:n,composer:de(s)}:null}};N(pe);N(ue);N(Wt);N(Ut);N(Xt);var me="1.0.5";var fe="sms-toast-host";function rn(){try{if(window.top&&window.top.document)return window.top.document}catch{}return document}function $(t){if(!t)return;let e=rn(),n=e.getElementById(fe);if(!n){n=e.createElement("div"),n.id=fe,n.setAttribute("data-sms-skip","true"),n.style.cssText="all:initial;position:fixed;z-index:2147483647;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));";let o=n.attachShadow({mode:"open"}),i=e.createElement("style");i.textContent=`
-      .card {
-        background: #171b22;
-        color: #f3efe6;
-        border: 1px solid #e2b15a;
-        border-radius: 12px;
-        padding: 12px 14px;
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-        font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
-      }
-      .row { display: flex; gap: 10px; align-items: flex-start; }
-      p { margin: 0; }
-      button {
-        all: unset;
-        cursor: pointer;
-        color: #e2b15a;
-        font: 12px/1 ui-sans-serif, system-ui, sans-serif;
-      }
-    `;let s=e.createElement("div");s.className="card",s.innerHTML='<div class="row"><p></p><button type="button">Dismiss</button></div>',o.append(i,s),s.querySelector("button")?.addEventListener("click",()=>n?.remove()),e.documentElement.append(n)}let r=n.shadowRoot?.querySelector("p");r&&(r.textContent=t),window.setTimeout(()=>{n?.isConnected&&n.shadowRoot?.querySelector("p")?.textContent===t&&n.remove()},7e3)}function O(){let t=globalThis,e=t.browser??t.chrome;if(!e)throw new Error("Extension APIs are unavailable in this context.");return e}function ge(t){return new Promise((e,n)=>{let r=!1,o=s=>{r||(r=!0,e(s))},i=s=>{r||(r=!0,n(s instanceof Error?s:new Error(String(s))))};try{let s=t(a=>{let l=O().runtime?.lastError;l?.message?i(new Error(l.message)):o(a)});s&&typeof s.then=="function"&&s.then(o,i)}catch(s){i(s)}})}var on=/https?:\/\/[^\s]+/gi;function Ht(t,e=!1){if(!t)return 0;if(!e)return Array.from(t).length;let n=0,r=0;for(let o of t.matchAll(on)){let i=o.index??0;n+=Array.from(t.slice(r,i)).length;let s=o[0],a=/[),.;!?]+$/.exec(s);a&&a[0].length<s.length?(s=s.slice(0,-a[0].length),n+=23+Array.from(a[0]).length):n+=23,r=i+o[0].length}return n+=Array.from(t.slice(r)).length,n}function Q(t){return t.replace(/\u00a0/g," ").replace(/\s+/g," ").trim()}function sn(t,e){let n=Q(e);return n?Q(t).endsWith(n):!1}function an(t,e,n=""){if(!t.trim())return"";if(e==="em-dash")return" \u2014 ";if(e==="custom"){let s=n.slice(0,40);return s.length>0?s:`
+"use strict";
+/* Social Media Signature content script. Inserts only at submit time.
+   Rich editors are signed with execCommand / beforeinput, never innerHTML
+   and never an HTML clipboard paste. */
+var __smsSkip = function (event) {
+  try {
+    var host = location.hostname || "";
+    var path = location.pathname || "";
+    if (/(^|\.)(x|twitter)\.com$/.test(host) && /^\/(messages|i\/chat|chat|i\/grok|grok|i\/messages)(\/|$)/i.test(path)) return true;
+    if (/(^|\.)messenger\.com$/.test(host)) return true;
+    if (/(^|\.)facebook\.com$/.test(host) && /^\/(messages|marketplace\/inbox|marketplace\/messages)(\/|$)/i.test(path)) return true;
+    if (/(^|\.)truthsocial\.com$/.test(host) && /^\/(conversations|messages|directs?|direct_messages|chats?)(\/|$)/i.test(path)) return true;
+    var nodes = [];
+    if (event && event.target && event.target.closest) nodes.push(event.target);
+    if (document.activeElement && document.activeElement.closest) nodes.push(document.activeElement);
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      if (!node || !node.closest) continue;
+      if (node.closest("[data-testid*='dm' i], [data-testid*='grok' i], [aria-label*='grok' i], [data-pagelet*='ChatTab' i], [aria-label*='Messenger' i]")) return true;
+      if (/(^|\.)(x|twitter)\.com$/.test(host) && node.closest("[data-testid*='chat' i], [aria-label*='message' i][role='textbox'], [placeholder*='message' i], [aria-label*='chat' i]")) return true;
+      var box = node.closest("[role='textbox'], textarea, input");
+      if (!box) continue;
+      var label = ((box.getAttribute("aria-label") || "") + " " + (box.getAttribute("placeholder") || "")).replace(/\s+/g, " ").trim().toLowerCase();
+      if (label === "message" || label.indexOf("message ") === 0 || label.indexOf("message to") === 0) return true;
+      if (/\b(direct message|private message|messenger)\b/.test(label)) return true;
+    }
+  } catch (err) {}
+  return false;
+};
 
-`}let r=/\n*$/.exec(t)?.[0].length??0,i=Math.max(0,(e==="newline"?1:2)-r);return`
-`.repeat(i)}function ln(t,e,n,r,o){let i=t+e;if(o(i)>=r)return null;let s=Array.from(n),a=1,l=s.length,c=0;for(;a<=l;){let L=a+l>>1,C=s.slice(0,L).join("");o(i+C)<=r?(c=L,a=L+1):l=L-1}if(c<=0)return null;let f=s.slice(0,c).join(""),u=f.replace(/\s+\S*$/u,"").trimEnd();return u&&u!==f&&o(i+u)<=r&&(f=u),f.trimEnd()||null}function be(t){let e=t.signature.replace(/\u00a0/g," ").trim(),n=t.body??"";if(!e)return{action:"skip",reason:"empty-signature"};if(!n.trim())return{action:"skip",reason:"empty-body"};if(sn(n,e))return{action:"skip",reason:"already-present"};let r=t.count??(u=>Ht(u,!1)),o=an(n,t.separator,t.customSeparator),i=t.maxLength,s=i==null||i<=0,a=o+e,l=n+a;if(s||r(l)<=i)return{action:"insert",insertion:a,combined:l};if(t.lengthPolicy==="warn")return{action:"insert",insertion:a,combined:l,warning:cn(i,r(l))};if(t.lengthPolicy==="skip")return{action:"skip",reason:"too-long",warning:`Signature skipped because it would exceed the ${i} character limit.`};let c=ln(n,o,e,i,r);if(!c)return{action:"skip",reason:"too-long",warning:`Signature skipped because it would exceed the ${i} character limit.`};let f=o+c;return{action:"insert",insertion:f,combined:n+f,trimmed:!0,warning:`Signature trimmed to fit the ${i} character limit.`}}function cn(t,e){let n=`This post is about ${e} characters, over the ${t} character limit.`;return t===280?`${n} Standard X accounts may refuse it. Premium accounts can ignore this.`:n}var U="settings",un=1500,dn=["blank-line","em-dash","newline","custom"],pn=["warn","trim","skip"],mn=["all","skip-replies","replies-only"];function fn(){return{enabled:!0,overrideSignature:"",replyPolicy:"inherit"}}function it(){let t={};for(let e of G)t[e.id]=fn();return{version:1,globalEnabled:!0,signature:"",separator:"blank-line",customSeparator:" \u2014 ",replyPolicy:"all",lengthPolicy:"warn",manualShortcutEnabled:!1,debug:!1,sites:t,customSites:[]}}function Mt(t){return String(t??"").replace(/\u0000/g,"").slice(0,un)}function he(t,e){return t==="inherit"||t==="all"||t==="skip-replies"||t==="replies-only"?t:e}function gn(t,e){let n=t??{};return{enabled:typeof n.enabled=="boolean"?n.enabled:e,overrideSignature:Mt(n.overrideSignature),replyPolicy:he(n.replyPolicy,"inherit")}}function bn(t){if(!t||typeof t!="object")return null;let e=t,n=String(e.host??"").trim().toLowerCase();if(!n||!/^[a-z0-9.-]+$/.test(n))return null;let r=Array.isArray(e.matchPatterns)?e.matchPatterns.map(i=>String(i)).filter(i=>i.startsWith("*://")&&i.length<200).slice(0,4):[`*://${n}/*`,`*://*.${n}/*`],o=typeof e.maxLength=="number"&&e.maxLength>0?Math.min(Math.floor(e.maxLength),1e5):null;return{id:String(e.id||It(n)).slice(0,80),label:String(e.label||n).slice(0,80),host:n,matchPatterns:r,enabled:e.enabled!==!1,overrideSignature:Mt(e.overrideSignature),replyPolicy:he(e.replyPolicy,"inherit"),enterSubmits:e.enterSubmits===!0,maxLength:o}}function st(t){let e=it(),n=t??{},r={};for(let s of G)r[s.id]=gn(n.sites?.[s.id],!0);let o=new Set,i=[];for(let s of Array.isArray(n.customSites)?n.customSites:[]){let a=bn(s);if(!(!a||o.has(a.id)||o.has(a.host))&&(o.add(a.id),o.add(a.host),i.push(a),i.length>=20))break}return{version:1,globalEnabled:n.globalEnabled!==!1,signature:Mt(n.signature),separator:dn.includes(n.separator)?n.separator:e.separator,customSeparator:String(n.customSeparator??e.customSeparator).slice(0,40),replyPolicy:mn.includes(n.replyPolicy)?n.replyPolicy:e.replyPolicy,lengthPolicy:pn.includes(n.lengthPolicy)?n.lengthPolicy:e.lengthPolicy,manualShortcutEnabled:n.manualShortcutEnabled===!0,debug:n.debug===!0,sites:r,customSites:i}}function At(t,e){return t.customSites.find(n=>n.id===e)}function ye(t,e){if(!t.globalEnabled)return!1;let n=t.sites[e];if(n)return n.enabled;let r=At(t,e);return r?r.enabled:!1}function V(t,e){let r=t.sites[e]?.overrideSignature??At(t,e)?.overrideSignature??"";return(r.trim()?r:t.signature).trim()}function xe(t,e){let n=t.sites[e]?.replyPolicy??At(t,e)?.replyPolicy??"inherit";return n==="inherit"?t.replyPolicy:n}function Ee(t,e){let n=e.trim().toLowerCase();return n?t.customSites.find(r=>X(n,r.host))??null:null}function we(t,e){if(t.repeat||t.isComposing||t.key!=="Enter"||t.altKey)return!1;let n=t.ctrlKey||t.metaKey;return t.shiftKey&&!n?!1:n?!0:e==="submit"}async function Te(){let t=await ge(e=>{O().storage.sync.get(U,e)});return st(t?.[U])}function Se(t){O().storage.onChanged.addListener((e,n)=>{n!=="sync"||!e[U]||t(st(e[U].newValue))})}function Le(t,e){return t.closest("[data-sms-skip]")||b(t)?!1:t instanceof HTMLTextAreaElement?!t.disabled&&!t.readOnly:t.isContentEditable?t.getAttribute("role")==="textbox"||t.getAttribute("data-lexical-editor")==="true"||t.classList.contains("mce-content-body")||t.getAttribute("aria-multiline")==="true"?!0:e:!1}function He(t,e){let n=`${t.getAttribute("aria-label")??""} ${m(t)}`.toLowerCase();return{element:t,isReply:/reply|comment/.test(n),maxLength:e.maxLength,urlWeight:!1,enterBehavior:e.enterSubmits?"submit":"newline"}}function Me(t){return{id:t.id,label:t.label,hosts:[t.host],findComposer(e){let n=d(e.event,e.element??e.lastFocused),r=p(n,o=>Le(o,!1));return r?He(r,t):null},findSubmit(e){let n=d(e.event,e.element),r=p(n,s=>s instanceof HTMLButtonElement&&s.type==="submit"?!0:w(s)&&k(m(s)));if(!r||E(r))return null;let o=H(r,s=>Le(s,!0),e.lastFocused);if(!o)return null;let i=He(o,t);return/reply|comment/.test(m(r).toLowerCase())&&(i.isReply=!0),{button:r,composer:i}}}}var ke=new WeakMap,K=new WeakSet,ve=new WeakMap,M=null;function Ce(t,e){return t!=="facebook"&&t!=="threads"?!1:!!e.querySelector('p, [data-lexical-text="true"]')}function Pe(t){for(let e of t.composedPath()){if(e.nodeType!==Node.ELEMENT_NODE)continue;let n=e,r=ve.get(n)??0;if(r&&Date.now()-r<1e3)return n}return null}var x=it(),R=null,Pt=!1,Re=Promise.resolve();function hn(){try{return window.top===window?"top":"sub"}catch{return"sub"}}function h(t,e){if(!x.debug)return;let n=`[Social Media Signature] ${t} ${JSON.stringify({version:me,host:location.host,frame:hn(),...e})}`;console.info(n);try{let r=window.top;r&&r!==window&&r.console.info(n)}catch{}}function yn(){h("startup",{adapter:v()?.id??"none"})}function xn(t,e){let n=y(t)??t,r=`${e.getAttribute("aria-label")??""} ${n.getAttribute("aria-label")??""} ${n.getAttribute("placeholder")??""} ${n.getAttribute("data-placeholder")??""}`.toLowerCase(),o=/reply|comment/.test(r);return{element:n,isReply:o,maxLength:null,urlWeight:!1,enterBehavior:o?"submit":"newline"}}function En(t,e){let n=d(t),r=p(n,l=>w(l)&&W(m(l)));if(!r||E(r))return null;let o=y(R),s=(o&&!b(o)&&B(r,o)?o:null)??H(r,l=>{let c=y(l)??l;return!b(c)&&(c instanceof HTMLTextAreaElement||c.isContentEditable)},o);if(!s)return null;let a=e.findComposer({element:s,lastFocused:o});return{button:r,composer:a??xn(s,r)}}function ct(t){return!!t.__smsBypass}function vt(t){t.__smsBypass=!0}function wn(){if(location.hostname)return location.hostname;try{let t=window.parent?.location?.hostname;if(t)return t}catch{}try{let t=window.top?.location?.hostname;if(t)return t}catch{}return""}function v(){let t=wn(),e=Yt(t);if(e)return e;let n=Ee(x,t);return n?Me(n):null}function Rt(t,e){if(!ye(x,e.id))return{action:"ignore"};let n=xe(x,e.id);if(n==="skip-replies"&&t.isReply||n==="replies-only"&&!t.isReply)return{action:"ignore"};let r=ke.get(t.element),o=V(x,e.id);return r&&Date.now()-r.at<1500&&r.signature===o?{action:"skip",reason:"already-present"}:be({body:e.id==="threads"||e.id==="facebook"?S(t.element):T(t.element),signature:o,separator:x.separator,customSeparator:x.customSeparator,maxLength:t.maxLength,lengthPolicy:x.lengthPolicy,count:i=>Ht(i,t.urlWeight)})}function lt(t,e){ke.set(t,{at:Date.now(),signature:e})}function F(t){t.action==="ignore"||t.action==="skip"&&!t.warning||(t.action==="insert"&&t.warning&&$(t.warning),t.action==="skip"&&t.warning&&$(t.warning))}function Tn(t,e){let n=Q(e);return n?Q(T(t)).includes(n):!1}function Ct(){return new Promise(t=>{requestAnimationFrame(()=>t())})}function Sn(t){return new Promise(e=>{setTimeout(e,t)})}async function at(){await Ct(),await Ct(),await Sn(50)}function Ln(t,e,n){if(e.isConnected)try{let r=t.findSubmit({element:e,lastFocused:n.isConnected?n:null});if(r?.composer.element?.isConnected)return r.composer.element}catch{}return n.isConnected,n}function q(t){let e=S(t).replace(/[\u200b-\u200d\ufeff]/g,"").replace(/\s+/g," ").trim();return{length:e.length,preview:e.slice(0,40)}}async function Ae(t,e){if(t())return!0;for(let n=0;n<e;n+=1)if(await Ct(),t())return!0;return t()}function kt(t){let n={bubbles:!0,cancelable:!0,composed:!0,view:t.ownerDocument.defaultView??window,button:0},r=new PointerEvent("pointerdown",{...n,pointerId:1,pointerType:"mouse"}),o=new MouseEvent("click",n);vt(r),vt(o),t.dispatchEvent(r),t.dispatchEvent(o)}function Be(t,e,n,r,o=!1){return o?ht(t,e,n):tt(T(t),e,n)&&Tn(t,r)}async function Bt(t,e,n,r,o,i,s=!1,a=!1){if(!s)try{xt(t,n,a?"paragraphs":"default")}catch(L){return console.error("[Social Media Signature] Could not insert the signature.",L),await D(t,e,a?"paragraphs":"default"),!1}let l=()=>Be(t,e,n,r,a);if(l()||await Ae(l,12))return lt(t,r),F(o),h("verify",{ok:!0,restored:!1}),i(),!0;try{await D(t,e,a?"paragraphs":"default")}catch(L){return console.error("[Social Media Signature] Could not restore the original post.",L),$("Post was stopped because adding the signature would have erased your text."),h("verify",{ok:!1,restored:!1}),!1}let f=()=>a?S(t):T(t),u=await Ae(()=>g(f())===g(e),8);return $(u?"The signature was not added, because the editor would have replaced your text. The original post was kept.":"Post was stopped because adding the signature would have erased your text."),h("verify",{ok:!1,restored:u}),u&&i(),!1}function _t(t){if(t.button!==0||ct(t))return;let e=v();if(!e){if(t.type!=="keydown"){let o=d(t),i=p(o,s=>w(s)&&W(m(s)));i&&h("submit",{adapter:"none",event:t.type,button:j(i),decision:"no-adapter"})}return}let n=null,r="adapter";try{n=e.findSubmit({event:t,lastFocused:R}),n||(n=En(t,e),r="fallback")}catch(o){console.error("[Social Media Signature] Could not read the composer.",o);return}if(!n){let o=d(t),i=p(o,s=>w(s));h("submit",{adapter:e.id,event:t.type,button:j(i),composer:_(y(R)),decision:"no-match"});return}if(K.has(n.button)||M===n.button){t.preventDefault(),t.stopPropagation(),h("submit",{adapter:e.id,event:t.type,decision:"duplicate",button:j(n.button)});return}if(!Pt){t.preventDefault(),t.stopPropagation();let o=n;Re.then(()=>{o.button.isConnected&&kt(o.button)});return}try{let o=Rt(n.composer,e);if(h("submit",{adapter:e.id,event:t.type,matched:r,action:o.action,decision:o.action,reason:o.action==="skip"?o.reason:void 0,button:j(n.button),composer:_(n.composer.element)}),o.action!=="insert"){F(o);return}let i=Ce(e.id,n.composer.element),s=i?S(n.composer.element):T(n.composer.element),a=V(x,e.id),l=n.composer.element,c=n.button;if(i){t.preventDefault(),t.stopPropagation(),M=c,ve.set(c,Date.now()),K.add(c),_e(e,c,l,s,o.insertion,a,o,()=>{kt(c)}).finally(()=>{M===c&&(M=null),K.delete(c)});return}try{xt(l,o.insertion)}catch(f){console.error("[Social Media Signature] Could not insert the signature.",f),t.preventDefault(),t.stopPropagation(),D(l,s);return}if(Be(l,s,o.insertion,a)){lt(l,a),F(o),h("verify",{ok:!0,restored:!1});return}t.preventDefault(),t.stopPropagation(),K.add(c),requestAnimationFrame(()=>{requestAnimationFrame(()=>K.delete(c))}),Bt(l,s,o.insertion,a,o,()=>{kt(c)},!0,!1)}catch(o){console.error("[Social Media Signature] Could not prepare the post.",o)}}async function _e(t,e,n,r,o,i,s,a){let l=()=>Ln(t,e,n),c=C=>ht(C,r,o),f=q(n),u=l();try{await yt(u,o)}catch(C){console.error("[Social Media Signature] Could not insert the signature.",C)}if(await at(),u=l(),c(u)){lt(u,i),F(s),h("verify",{ok:!0,restored:!1,stage:"paste",before:f,after:q(u)}),a();return}h("verify",{ok:!1,restored:!1,stage:"paste",fallback:"lines",before:f,after:q(u)}),g(S(u))!==g(r)&&(await D(u,r,"paragraphs"),await at(),u=l());try{le(u,o)}catch(C){console.error("[Social Media Signature] Could not insert the signature line by line.",C)}if(await at(),u=l(),c(u)){lt(u,i),F(s),h("verify",{ok:!0,restored:!1,stage:"lines",before:f,after:q(u)}),a();return}await D(u,r,"paragraphs"),await at(),u=l();let L=g(S(u))===g(r);$(L?"The signature was not added, because the editor would have replaced your text. The original post was kept.":"Post was stopped because adding the signature would have erased your text."),h("verify",{ok:!1,restored:L,stage:"restore",before:f,after:q(u)}),L&&a()}function Ne(t){for(let e of t.composedPath()){if(e.nodeType!==Node.ELEMENT_NODE)continue;let n=e;if(K.has(n))return n}return null}function Hn(t){if(!ct(t)){if(Ne(t)||Pe(t)||M&&t.composedPath().includes(M)){t.preventDefault(),t.stopPropagation();return}v()?.id==="threads"&&_t(t)}}function Mn(t){if(!ct(t)){if(Ne(t)||Pe(t)||M&&t.composedPath().includes(M)){t.preventDefault(),t.stopPropagation();return}v()?.id==="threads"&&_t(t)}}function An(t){if(ct(t))return;let e=v();if(!(!e||!Pt))try{let n=e.findComposer({event:t,lastFocused:R});if(!n){t.key==="Enter"&&h("submit",{adapter:e.id,event:"keydown",decision:"no-composer"});return}let r={key:t.key,shiftKey:t.shiftKey,ctrlKey:t.ctrlKey,metaKey:t.metaKey,altKey:t.altKey,isComposing:t.isComposing,repeat:t.repeat};if(!we(r,n.enterBehavior)){t.key==="Enter"&&h("submit",{adapter:e.id,event:"keydown",decision:"not-submit",composer:_(n.element)});return}let o=Rt(n,e);if(h("submit",{adapter:e.id,event:"keydown",decision:o.action,reason:o.action==="skip"?o.reason:void 0,composer:_(n.element)}),o.action!=="insert"){F(o);return}let i=Ce(e.id,n.element),s=i?S(n.element):T(n.element),a=V(x,e.id),l=n.element;t.preventDefault(),t.stopPropagation();let c=()=>{let f=new KeyboardEvent("keydown",{key:t.key,code:t.code,bubbles:!0,cancelable:!0,ctrlKey:t.ctrlKey,metaKey:t.metaKey,shiftKey:t.shiftKey,altKey:t.altKey});vt(f),l.dispatchEvent(f)};if(i){if(M===l)return;M=l,_e(e,l,l,s,o.insertion,a,o,c).finally(()=>{M===l&&(M=null)});return}Bt(l,s,o.insertion,a,o,c,!1,!1)}catch(n){console.error("[Social Media Signature] Could not prepare the post.",n)}}function kn(t){let e=t.target,n=y(e instanceof HTMLElement?e:null);n&&(R=n,h("focus",{adapter:v()?.id??"none",composer:_(n)}))}function vn(){let t=document.activeElement;if(t instanceof HTMLIFrameElement)try{let e=t.contentDocument?.activeElement;if(e instanceof HTMLElement)return e;let n=t.contentDocument?.body;if(n?.isContentEditable)return n}catch{}return t instanceof HTMLElement?t:R}async function Cn(){if(!x.manualShortcutEnabled)return{ok:!1,reason:"disabled"};let t=v();if(!t)return{ok:!1,reason:"site"};let e=vn(),n=t.findComposer({element:e,lastFocused:e??R});if(!n)return{ok:!1,reason:"composer"};let r=Rt(n,t);if(r.action!=="insert")return{ok:!1,reason:r.action==="skip"?r.reason:"ignored"};let o=t.id==="threads",i=o?S(n.element):T(n.element),s=V(x,t.id);return await Bt(n.element,i,r.insertion,s,r,()=>{},!1,o)?{ok:!0}:{ok:!1,reason:"rejected"}}function Ie(){location.protocol==="chrome-extension:"||location.protocol==="moz-extension:"||(window.addEventListener("pointerdown",function(e){if(__smsSkip(e))return;return _t.apply(this,arguments)},!0),window.addEventListener("mousedown",function(e){if(__smsSkip(e))return;return Hn.apply(this,arguments)},!0),window.addEventListener("click",function(e){if(__smsSkip(e))return;return Mn.apply(this,arguments)},!0),window.addEventListener("keydown",function(e){if(__smsSkip(e))return;return An.apply(this,arguments)},!0),window.addEventListener("focusin",kn,!0),Re=(async()=>{try{x=await Te()}catch(t){console.error("[Social Media Signature] Could not read saved settings.",t),x=it()}Pt=!0,yn();try{Se(t=>{x=t}),O().runtime?.onMessage.addListener((t,e,n)=>{if(t?.type==="ping"){n({ok:!0,adapter:v()?.id??null});return}if(t?.type==="insert-manual")return Cn().then(r=>n(r)),!0})}catch(t){console.error("[Social Media Signature] Could not subscribe to settings.",t)}})())}try{Ie()}catch(t){console.error("[Social Media Signature] Could not start.",t)}})();
+(function () {
+  var SMS = globalThis.SMS;
+  if (!SMS) {
+    console.error("[Social Media Signature] Shared settings did not load.");
+    return;
+  }
+
+  var adapters = [];
+  var state = SMS.defaultSettings();
+  var ready = false;
+  var boot = Promise.resolve();
+  var lastFocused = null;
+  var inFlight = new WeakSet();
+  var recent = new WeakMap();
+  var armedUntil = new WeakMap();
+  var activeButton = null;
+
+  function log(eventName, details) {
+    if (!state.debug) return;
+    var frame = "top";
+    try {
+      frame = window.top === window ? "top" : "sub";
+    } catch (err) {
+      frame = "sub";
+    }
+    var line = "[Social Media Signature] " + eventName + " " + JSON.stringify({
+      version: SMS.VERSION,
+      host: location.host,
+      frame: frame,
+      adapter: details && details.adapter,
+      event: details && details.event,
+      decision: details && details.decision,
+      reason: details && details.reason,
+      ok: details && details.ok,
+      restored: details && details.restored,
+      composer: details && details.composer,
+      button: details && details.button,
+      matched: details && details.matched
+    });
+    console.info(line);
+    try {
+      if (window.top && window.top !== window) window.top.console.info(line);
+    } catch (err) {}
+  }
+
+  function register(adapter) {
+    if (!adapter || !adapter.id || !Array.isArray(adapter.hosts)) return;
+    var index = -1;
+    for (var i = 0; i < adapters.length; i += 1) {
+      if (adapters[i].id === adapter.id) index = i;
+    }
+    if (index >= 0) adapters[index] = adapter;
+    else adapters.push(adapter);
+  }
+
+  function findAdapter(hostname) {
+    var builtin = SMS.findBuiltin(hostname);
+    if (builtin) {
+      for (var i = 0; i < adapters.length; i += 1) {
+        if (adapters[i].id === builtin.id) return adapters[i];
+      }
+    }
+    var name = String(hostname || "").trim().toLowerCase();
+    var list = state.customSites || [];
+    for (var c = 0; c < list.length; c += 1) {
+      if (SMS.hostMatches(name, list[c].host)) return customAdapter(list[c]);
+    }
+    return null;
+  }
+
+  function pageHost() {
+    if (location.hostname) return location.hostname;
+    try {
+      if (window.parent && window.parent.location && window.parent.location.hostname) return window.parent.location.hostname;
+    } catch (err) {}
+    try {
+      if (window.top && window.top.location && window.top.location.hostname) return window.top.location.hostname;
+    } catch (err) {}
+    return "";
+  }
+
+  function currentAdapter() {
+    return findAdapter(pageHost());
+  }
+
+  function pathFrom(event, start) {
+    if (event && event.composedPath) {
+      var path = event.composedPath().filter(function (node) { return node && node.nodeType === Node.ELEMENT_NODE; });
+      if (path.length) return path;
+    }
+    var nodes = [];
+    var cursor = start || null;
+    while (cursor) {
+      nodes.push(cursor);
+      cursor = cursor.parentElement;
+    }
+    return nodes;
+  }
+
+  function first(nodes, test) {
+    for (var i = 0; i < nodes.length; i += 1) {
+      if (test(nodes[i])) return nodes[i];
+    }
+    return null;
+  }
+
+  function accessibleName(element) {
+    if (!element || !element.getAttribute) return "";
+    var label = element.getAttribute("aria-label");
+    if (label && label.trim()) return label.trim();
+    var labelledBy = element.getAttribute("aria-labelledby");
+    if (labelledBy && element.ownerDocument) {
+      var ids = labelledBy.split(/\s+/);
+      var parts = [];
+      for (var i = 0; i < ids.length; i += 1) {
+        var node = element.ownerDocument.getElementById(ids[i]);
+        if (node && node.textContent) parts.push(node.textContent);
+      }
+      var joined = parts.join(" ").trim();
+      if (joined) return joined;
+    }
+    return String(element.innerText || element.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function cleanLabel(value) {
+    return String(value || "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function isDisabled(element) {
+    if (!element) return true;
+    if (element.disabled) return true;
+    return element.getAttribute && element.getAttribute("aria-disabled") === "true";
+  }
+
+  function isSearch(element) {
+    if (!element || !element.getAttribute) return false;
+    if (element.getAttribute("role") === "searchbox" || element.getAttribute("role") === "combobox") return true;
+    if (element.closest && (element.closest("[role='search']") || element.closest("[data-sms-skip]"))) return true;
+    var blob = ((element.getAttribute("aria-label") || "") + " " + (element.getAttribute("placeholder") || "") + " " + (element.getAttribute("data-placeholder") || "")).toLowerCase();
+    return blob.indexOf("search") >= 0;
+  }
+
+  function isButton(element) {
+    if (!element || !element.getAttribute) return false;
+    if (element instanceof HTMLButtonElement || element.getAttribute("role") === "button") return true;
+    var type = element.getAttribute("type");
+    return element instanceof HTMLInputElement && (type === "submit" || type === "button");
+  }
+
+  var SUBMIT_NAME = /^(post|reply|comment|publish|send|share|truth|answer)$/i;
+  var SUBMIT_PHRASE = /^(post|reply|comment|send|share|answer|publish|truth)(?:\s+(?:comment|reply|answer|post|truth)s?)?$/i;
+
+  function exactSubmit(name) {
+    return SUBMIT_NAME.test(cleanLabel(name));
+  }
+
+  function phraseSubmit(name) {
+    return SUBMIT_PHRASE.test(cleanLabel(name));
+  }
+
+  function editable(element) {
+    if (!(element instanceof HTMLElement) || (element.closest && element.closest("[data-sms-skip]"))) return null;
+    if (element instanceof HTMLTextAreaElement) return element.disabled || element.readOnly ? null : element;
+    if (element instanceof HTMLInputElement) return null;
+    var box = element.closest && element.closest("[contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']");
+    if (box && !(box.closest && box.closest("[data-sms-skip]"))) return box;
+    return element.isContentEditable ? element : null;
+  }
+
+  function distance(a, b) {
+    var ar = a.getBoundingClientRect();
+    var br = b.getBoundingClientRect();
+    if ((ar.width === 0 && ar.height === 0) || (br.width === 0 && br.height === 0)) return Infinity;
+    var dx = Math.max(ar.left - br.right, br.left - ar.right, 0);
+    var dy = Math.max(ar.top - br.bottom, br.top - ar.bottom, 0);
+    return Math.hypot(dx, dy);
+  }
+
+  function composersIn(root) {
+    var found = [];
+    if (!(root instanceof HTMLElement)) return found;
+    if (root instanceof HTMLTextAreaElement || root.isContentEditable) found.push(root);
+    root.querySelectorAll("textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']").forEach(function (node) {
+      if (node instanceof HTMLTextAreaElement) {
+        if (!node.disabled && !node.readOnly) found.push(node);
+      } else if (node.isContentEditable) found.push(node);
+    });
+    return found;
+  }
+
+  function nearestComposer(button, test, focus) {
+    var focused = focus ? (editable(focus) || focus) : null;
+    var cursor = button;
+    var fallback = null;
+    for (var depth = 0; cursor && depth < 16; depth += 1) {
+      var matches = composersIn(cursor).filter(function (node) { return node !== button && test(node); });
+      if (matches.length === 1) {
+        if (!focused || containsEither(matches[0], focused)) return matches[0];
+        if (!fallback) fallback = matches[0];
+      } else if (!fallback && focused) {
+        for (var i = 0; i < matches.length; i += 1) {
+          if (containsEither(matches[i], focused)) return matches[i];
+        }
+      }
+      if (cursor === button.ownerDocument.body) break;
+      cursor = cursor.parentElement;
+    }
+    if (fallback) return fallback;
+    if (focused && test(focused) && near(button, focused)) return focused;
+    return null;
+  }
+
+  function containsEither(a, b) {
+    var box = editable(b) || b;
+    return a === box || a.contains(box) || box.contains(a);
+  }
+
+  function near(button, node) {
+    var box = editable(node) || node;
+    if (!box.isConnected || !button.isConnected) return false;
+    if (button.contains(box) || box.contains(button)) return true;
+    var dialog = box.closest && box.closest("[role='dialog'], [aria-modal='true']");
+    if (dialog && (dialog.contains(button) || distance(dialog, button) < 160)) return true;
+    var form = box.closest && box.closest("form");
+    if (form && form.contains(button)) return true;
+    return distance(box, button) < 360;
+  }
+
+  function composerHook(element) {
+    if (!element) return null;
+    var box = editable(element) || element;
+    var editor = "";
+    if (box.getAttribute && box.getAttribute("data-lexical-editor") === "true") editor = "lexical";
+    else if (box.classList && (box.classList.contains("public-DraftEditor-content") || box.querySelector("[data-block='true']"))) editor = "draft";
+    else if (box.getAttribute && (box.getAttribute("data-slate-editor") === "true" || box.getAttribute("data-slate-editor") === "")) editor = "slate";
+    else if (box.classList && box.classList.contains("mce-content-body")) editor = "tinymce";
+    else if (box.closest && box.closest(".px-inline-editor")) editor = "pickax";
+    else if (box instanceof HTMLTextAreaElement) editor = "textarea";
+    return {
+      tag: box.tagName ? box.tagName.toLowerCase() : "",
+      role: (box.getAttribute && box.getAttribute("role")) || "",
+      editor: editor,
+      testId: ((box.getAttribute && box.getAttribute("data-testid")) || "").slice(0, 80)
+    };
+  }
+
+  function buttonHook(element) {
+    if (!element) return null;
+    return {
+      tag: element.tagName ? element.tagName.toLowerCase() : "",
+      role: (element.getAttribute && element.getAttribute("role")) || "",
+      name: cleanLabel(accessibleName(element)).slice(0, 80),
+      testId: ((element.getAttribute && element.getAttribute("data-testid")) || "").slice(0, 80)
+    };
+  }
+
+  function isDecorator(node) {
+    return !!(node && node.closest && node.closest(".link-preview, [data-lexical-decorator], [data-lexical-decorator='true'], [data-testid*='link-preview' i]"));
+  }
+
+  function placeholderOf(element) {
+    if (!element || !element.getAttribute) return "";
+    return cleanLabel(element.getAttribute("aria-placeholder") || element.getAttribute("data-placeholder") || element.getAttribute("placeholder") || "");
+  }
+
+  function readDraft(element) {
+    var root = element.classList && element.classList.contains("public-DraftEditor-content")
+      ? element
+      : (element.querySelector ? element.querySelector(".public-DraftEditor-content") : null);
+    if (!root && element.querySelector && element.querySelector("[data-block='true']")) root = element;
+    if (!root) return null;
+    var blocks = root.querySelectorAll("[data-block='true']");
+    if (!blocks.length) return null;
+    var lines = [];
+    blocks.forEach(function (block) {
+      if (isDecorator(block)) return;
+      var texts = block.querySelectorAll("[data-text='true']");
+      if (!texts.length) {
+        lines.push(String(block.textContent || "").replace(/\u00a0/g, " "));
+        return;
+      }
+      var line = "";
+      texts.forEach(function (text) {
+        if (!isDecorator(text)) line += String(text.textContent || "").replace(/\u00a0/g, " ");
+      });
+      lines.push(line);
+    });
+    return lines.join("\n");
+  }
+
+  function readLexical(element) {
+    var root = element.getAttribute && element.getAttribute("data-lexical-editor") === "true"
+      ? element
+      : (element.querySelector ? element.querySelector("[data-lexical-editor='true']") : null);
+    var hasText = element.querySelector && element.querySelector("[data-lexical-text='true']");
+    if (!root && !hasText) return null;
+    var scope = root || element;
+    var blocks = scope.querySelectorAll(":scope > p, :scope > div, :scope > li, :scope > h1, :scope > h2");
+    if (!blocks.length) {
+      var only = scope.querySelector("[data-lexical-text='true']");
+      if (!only || isDecorator(only)) return "";
+      return String(only.textContent || "").replace(/\u00a0/g, " ");
+    }
+    var lines = [];
+    blocks.forEach(function (block) {
+      if (isDecorator(block)) return;
+      var bits = block.querySelectorAll("[data-lexical-text='true']");
+      var line = "";
+      if (bits.length) {
+        bits.forEach(function (bit) {
+          if (!isDecorator(bit)) line += String(bit.textContent || "");
+        });
+      } else line = String(block.innerText || block.textContent || "");
+      lines.push(line.replace(/\u00a0/g, " ").replace(/\n/g, ""));
+    });
+    return lines.join("\n");
+  }
+
+  function readComposerText(element) {
+    if (!element) return "";
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) return element.value || "";
+    var lexical = readLexical(element);
+    if (lexical != null) return stripPlaceholder(element, lexical);
+    var draft = readDraft(element);
+    if (draft != null) return stripPlaceholder(element, draft);
+    var blocks = element.querySelectorAll ? element.querySelectorAll(":scope > p, :scope > div, :scope > li") : [];
+    if (blocks.length) {
+      var lines = [];
+      blocks.forEach(function (block) {
+        if (isDecorator(block)) return;
+        lines.push(String(block.innerText || block.textContent || "").replace(/\u00a0/g, " ").replace(/\n/g, ""));
+      });
+      return stripPlaceholder(element, lines.join("\n"));
+    }
+    var plain = String(element.innerText || element.textContent || "").replace(/\u00a0/g, " ");
+    if (plain.endsWith("\n")) {
+      var html = element.innerHTML || "";
+      if (!/(<br\s*\/?>|<\/(div|p|li)>)\s*$/i.test(html)) plain = plain.replace(/\n$/, "");
+    }
+    return stripPlaceholder(element, plain);
+  }
+
+  function stripPlaceholder(element, text) {
+    var placeholder = placeholderOf(element);
+    var normalized = String(text || "").replace(/\u00a0/g, " ").trim();
+    if (!normalized) return "";
+    if (placeholder && normalized === placeholder) return "";
+    return String(text || "");
+  }
+
+  function lastRealTextNode(element) {
+    var doc = element.ownerDocument;
+    if (!doc || !doc.createTreeWalker) return null;
+    var walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    var last = null;
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      var parent = node.parentElement;
+      if (!parent || isDecorator(parent)) continue;
+      if (parent.getAttribute && parent.getAttribute("aria-hidden") === "true") continue;
+      if (parent.closest && parent.closest("[data-lexical-decorator], .link-preview")) continue;
+      last = node;
+    }
+    return last;
+  }
+
+  function placeCaretAtEnd(element) {
+    var doc = element.ownerDocument;
+    var view = doc.defaultView || window;
+    element.focus();
+    var selection = view.getSelection && view.getSelection();
+    if (!selection) return false;
+    var range = doc.createRange();
+    var textNode = lastRealTextNode(element);
+    if (textNode) {
+      range.setStart(textNode, textNode.data.length);
+      range.collapse(true);
+    } else {
+      range.selectNodeContents(element);
+      range.collapse(false);
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    var check = view.getSelection();
+    if (!check || check.rangeCount === 0 || !check.isCollapsed) return false;
+    var anchor = check.anchorNode;
+    return !!(anchor && (anchor === element || element.contains(anchor)));
+  }
+
+  function dispatchInput(element, inputType, data) {
+    var accepted = false;
+    try {
+      accepted = element.dispatchEvent(new InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: inputType,
+        data: data || null
+      }));
+    } catch (err) {
+      accepted = false;
+    }
+    if (accepted) {
+      try {
+        element.dispatchEvent(new InputEvent("input", {
+          bubbles: true,
+          cancelable: false,
+          inputType: inputType,
+          data: data || null
+        }));
+      } catch (err) {}
+    }
+    return accepted;
+  }
+
+  function insertTextChunk(element, chunk) {
+    var doc = element.ownerDocument;
+    var ok = false;
+    try {
+      ok = doc.execCommand("insertText", false, chunk) === true;
+    } catch (err) {
+      ok = false;
+    }
+    if (ok) return true;
+    return dispatchInput(element, "insertText", chunk);
+  }
+
+  function insertBreak(element) {
+    var doc = element.ownerDocument;
+    var ok = false;
+    try {
+      ok = doc.execCommand("insertParagraph", false) === true;
+    } catch (err) {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        ok = doc.execCommand("insertLineBreak", false) === true;
+      } catch (err) {
+        ok = false;
+      }
+    }
+    if (ok) return true;
+    if (dispatchInput(element, "insertParagraph", null)) return true;
+    return dispatchInput(element, "insertLineBreak", null);
+  }
+
+  function insertRichText(element, text) {
+    placeCaretAtEnd(element);
+    var parts = String(text || "").split("\n");
+    for (var i = 0; i < parts.length; i += 1) {
+      if (i > 0) insertBreak(element);
+      if (parts[i]) insertTextChunk(element, parts[i]);
+    }
+  }
+
+  function setNativeValue(element, value) {
+    var proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+    if (element._valueTracker && element._valueTracker.setValue) element._valueTracker.setValue(value);
+    if (descriptor && descriptor.set) descriptor.set.call(element, value);
+    else element.value = value;
+    try {
+      element.setSelectionRange(value.length, value.length);
+    } catch (err) {}
+    element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+  }
+
+  function insertIntoField(element, text) {
+    element.focus();
+    var end = element.value.length;
+    try { element.setSelectionRange(end, end); } catch (err) {}
+    var ok = false;
+    try { ok = element.ownerDocument.execCommand("insertText", false, text) === true; } catch (err) { ok = false; }
+    if (ok && String(element.value || "").endsWith(text)) return;
+    var start = element.selectionStart == null ? element.value.length : element.selectionStart;
+    var stop = element.selectionEnd == null ? element.value.length : element.selectionEnd;
+    var next = element.value.slice(0, start) + text + element.value.slice(stop);
+    setNativeValue(element, next);
+  }
+
+  function plainTextPaste(element, text) {
+    var data = new DataTransfer();
+    data.setData("text/plain", text);
+    var paste;
+    try {
+      paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data });
+    } catch (err) {
+      paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    }
+    if (!paste.clipboardData) {
+      Object.defineProperty(paste, "clipboardData", { configurable: true, value: data });
+    }
+    return !element.dispatchEvent(paste);
+  }
+
+  function insertSignatureInto(siteId, element, text) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      insertIntoField(element, text);
+      return;
+    }
+    var lexical = element.getAttribute && (element.getAttribute("data-lexical-editor") === "true" || element.querySelector("[data-lexical-text='true']"));
+    var before = readComposerText(element);
+    insertRichText(element, text);
+    if (siteId === "facebook" || siteId === "truthsocial" || lexical) return;
+    if (SMS.textMatchesPlan(readComposerText(element), before, text)) return;
+    if (normalizeLoose(readComposerText(element)) === normalizeLoose(before)) {
+      placeCaretAtEnd(element);
+      plainTextPaste(element, text);
+    }
+  }
+
+  function normalizeLoose(value) {
+    return String(value || "").replace(/\u00a0/g, " ").replace(/\r\n/g, "\n").replace(/\n+$/g, "");
+  }
+
+  function selectAll(element) {
+    var doc = element.ownerDocument;
+    var view = doc.defaultView || window;
+    element.focus();
+    var selection = view.getSelection && view.getSelection();
+    if (!selection) return;
+    var range = doc.createRange();
+    range.selectNodeContents(element);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function replaceEditorText(element, text) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      setNativeValue(element, text);
+      return;
+    }
+    selectAll(element);
+    try { element.ownerDocument.execCommand("insertText", false, text); } catch (err) {}
+    if (normalizeLoose(readComposerText(element)) === normalizeLoose(text)) return;
+    selectAll(element);
+    try { element.ownerDocument.execCommand("delete", false); } catch (err) {}
+    if (!text) return;
+    insertRichText(element, text);
+  }
+
+  function toast(message) {
+    if (!message) return;
+    var doc = document;
+    try {
+      if (window.top && window.top.document) doc = window.top.document;
+    } catch (err) {}
+    var host = doc.getElementById("sms-toast-host");
+    if (!host) {
+      host = doc.createElement("div");
+      host.id = "sms-toast-host";
+      host.setAttribute("data-sms-skip", "true");
+      host.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:16px;bottom:16px;width:min(360px,calc(100vw - 32px));";
+      var shadow = host.attachShadow({ mode: "open" });
+      var style = doc.createElement("style");
+      style.textContent = ".card{background:#171b22;color:#f3efe6;border:1px solid #e2b15a;border-radius:12px;padding:12px 14px;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.45 ui-sans-serif,system-ui,sans-serif}.row{display:flex;gap:10px;align-items:flex-start}p{margin:0}button{all:unset;cursor:pointer;color:#e2b15a;font:12px/1 ui-sans-serif,system-ui,sans-serif}";
+      var card = doc.createElement("div");
+      card.className = "card";
+      var row = doc.createElement("div");
+      row.className = "row";
+      var paragraph = doc.createElement("p");
+      var dismiss = doc.createElement("button");
+      dismiss.type = "button";
+      dismiss.textContent = "Dismiss";
+      dismiss.addEventListener("click", function () { host.remove(); });
+      row.append(paragraph, dismiss);
+      card.append(row);
+      shadow.append(style, card);
+      doc.documentElement.append(host);
+    }
+    var target = host.shadowRoot && host.shadowRoot.querySelector("p");
+    if (target) target.textContent = message;
+    window.setTimeout(function () {
+      var current = host.shadowRoot && host.shadowRoot.querySelector("p");
+      if (host.isConnected && current && current.textContent === message) host.remove();
+    }, 7000);
+  }
+
+  function showPlanWarning(plan) {
+    if (!plan || !plan.warning) return;
+    if (plan.action === "insert" || plan.action === "skip") toast(plan.warning);
+  }
+
+  function planFor(composer, adapter) {
+    if (!SMS.shouldApply(state, adapter.id, !!composer.isReply)) return { action: "ignore" };
+    var signature = SMS.signatureFor(state, adapter.id);
+    var stamp = recent.get(composer.element);
+    if (stamp && Date.now() - stamp.at < 1500 && stamp.signature === signature) {
+      return { action: "skip", reason: "already-present" };
+    }
+    var body = readComposerText(composer.element);
+    return SMS.planInsertion({
+      body: body,
+      signature: signature,
+      separator: state.separator,
+      customSeparator: state.customSeparator,
+      maxLength: composer.maxLength,
+      lengthPolicy: state.lengthPolicy,
+      count: function (value) { return SMS.countLength(value, !!composer.urlWeight); }
+    });
+  }
+
+  function nextFrame() {
+    return new Promise(function (resolve) { requestAnimationFrame(function () { resolve(); }); });
+  }
+
+  async function waitUntil(test, frames) {
+    if (test()) return true;
+    for (var i = 0; i < frames; i += 1) {
+      await nextFrame();
+      if (test()) return true;
+    }
+    return !!test();
+  }
+
+  function markPresent(element, signature) {
+    recent.set(element, { at: Date.now(), signature: signature });
+  }
+
+  function arm(button) {
+    if (!button) return;
+    inFlight.add(button);
+    armedUntil.set(button, Date.now());
+    activeButton = button;
+  }
+
+  function disarm(button) {
+    if (!button) return;
+    inFlight.delete(button);
+    if (activeButton === button) activeButton = null;
+  }
+
+  function eventBlocked(event) {
+    if (event.__smsBypass) return false;
+    var path = event.composedPath ? event.composedPath() : [];
+    for (var i = 0; i < path.length; i += 1) {
+      if (inFlight.has(path[i])) return true;
+      var until = armedUntil.get(path[i]);
+      if (until && Date.now() - until < 1000) return true;
+    }
+    return !!(activeButton && path.indexOf(activeButton) >= 0);
+  }
+
+  function trustedClick(button) {
+    var view = button.ownerDocument.defaultView || window;
+    var base = { bubbles: true, cancelable: true, composed: true, view: view, button: 0 };
+    var down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, view: view, button: 0, pointerId: 1, pointerType: "mouse" });
+    var click = new MouseEvent("click", base);
+    down.__smsBypass = true;
+    click.__smsBypass = true;
+    button.dispatchEvent(down);
+    button.dispatchEvent(click);
+  }
+
+  async function finishLater(adapter, button, element, original, insertion, signature, plan, proceed) {
+    arm(button);
+    var matched = false;
+    try {
+      matched = await waitUntil(function () {
+        return SMS.textMatchesPlan(readComposerText(element), original, insertion);
+      }, 8);
+      if (matched) {
+        markPresent(element, signature);
+        showPlanWarning(plan);
+        log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element), button: buttonHook(button) });
+        proceed();
+        return;
+      }
+      replaceEditorText(element, original);
+      var restored = await waitUntil(function () {
+        return normalizeLoose(readComposerText(element)) === normalizeLoose(original);
+      }, 6);
+      toast(restored
+        ? "The signature was not added, because the editor would have replaced your text. The original post was kept."
+        : "Post was stopped because adding the signature would have erased your text.");
+      log("verify", { adapter: adapter.id, ok: false, restored: restored, composer: composerHook(element), button: buttonHook(button) });
+    } finally {
+      disarm(button);
+    }
+  }
+
+  function onSubmitEvent(event, viaKeyboard) {
+    if (!event || event.button > 0 || event.__smsBypass) return;
+    var adapter = currentAdapter();
+    if (!adapter) {
+      log("submit", { adapter: "none", event: event.type, decision: "no-adapter" });
+      return;
+    }
+    var match = null;
+    var matched = "adapter";
+    try {
+      match = viaKeyboard ? null : adapter.findSubmit({ event: event, lastFocused: lastFocused });
+      if (viaKeyboard) {
+        var composed = adapter.findComposer({ event: event, element: event.target, lastFocused: lastFocused });
+        match = composed ? { button: composed.element, composer: composed } : null;
+      }
+    } catch (err) {
+      console.error("[Social Media Signature] Could not read the composer.", err);
+      return;
+    }
+    if (!match) {
+      log("submit", {
+        adapter: adapter.id,
+        event: event.type,
+        decision: "no-match",
+        button: buttonHook(first(pathFrom(event, event.target), isButton)),
+        composer: composerHook(editable(lastFocused))
+      });
+      return;
+    }
+    if (inFlight.has(match.button) || activeButton === match.button) {
+      event.preventDefault();
+      event.stopPropagation();
+      log("submit", { adapter: adapter.id, event: event.type, decision: "duplicate", button: buttonHook(match.button) });
+      return;
+    }
+    if (!ready) {
+      event.preventDefault();
+      event.stopPropagation();
+      var retryButton = match.button;
+      boot.then(function () {
+        if (retryButton && retryButton.isConnected) trustedClick(retryButton);
+      });
+      return;
+    }
+    var plan;
+    try {
+      plan = planFor(match.composer, adapter);
+    } catch (err) {
+      console.error("[Social Media Signature] Could not prepare the post.", err);
+      return;
+    }
+    log("submit", {
+      adapter: adapter.id,
+      event: event.type,
+      matched: matched,
+      decision: plan.action,
+      reason: plan.reason,
+      button: buttonHook(match.button),
+      composer: composerHook(match.composer.element)
+    });
+    if (plan.action !== "insert") {
+      showPlanWarning(plan);
+      return;
+    }
+    var element = match.composer.element;
+    var original = readComposerText(element);
+    var signature = SMS.signatureFor(state, adapter.id);
+    try {
+      insertSignatureInto(adapter.id, element, plan.insertion);
+    } catch (err) {
+      console.error("[Social Media Signature] Could not insert the signature.", err);
+      event.preventDefault();
+      event.stopPropagation();
+      try { replaceEditorText(element, original); } catch (restoreErr) {}
+      toast("Post was stopped because adding the signature would have erased your text.");
+      return;
+    }
+    if (SMS.textMatchesPlan(readComposerText(element), original, plan.insertion)) {
+      markPresent(element, signature);
+      showPlanWarning(plan);
+      log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element), button: buttonHook(match.button) });
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    var proceed = function () {
+      if (viaKeyboard) {
+        var again = new KeyboardEvent("keydown", {
+          key: event.key,
+          code: event.code,
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey
+        });
+        again.__smsBypass = true;
+        element.dispatchEvent(again);
+      } else if (match.button && match.button !== element) {
+        trustedClick(match.button);
+      }
+    };
+    finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, proceed);
+  }
+
+  function enterSubmits(event, behavior) {
+    if (!event || event.repeat || event.isComposing || event.key !== "Enter" || event.altKey) return false;
+    var command = event.ctrlKey || event.metaKey;
+    if (event.shiftKey && !command) return false;
+    if (command) return true;
+    return behavior === "submit";
+  }
+
+  function onKeyDown(event) {
+    if (event.__smsBypass) return;
+    if (!ready) return;
+    var adapter = currentAdapter();
+    if (!adapter) return;
+    var composer = null;
+    try {
+      composer = adapter.findComposer({ event: event, element: event.target, lastFocused: lastFocused });
+    } catch (err) {
+      return;
+    }
+    if (!composer || !enterSubmits(event, composer.enterBehavior)) return;
+    onSubmitEvent(event, true);
+  }
+
+  function onPointerDown(event) {
+    if (__smsSkip(event)) return;
+    onSubmitEvent(event, false);
+  }
+
+  function onClick(event) {
+    if (event.__smsBypass || __smsSkip(event)) return;
+    if (eventBlocked(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  function onFocusIn(event) {
+    var target = event.target;
+    var box = editable(target instanceof HTMLElement ? target : null);
+    if (box) {
+      lastFocused = box;
+      log("focus", { adapter: (currentAdapter() || {}).id || "none", composer: composerHook(box) });
+    }
+  }
+
+  function activeInFrame() {
+    var active = document.activeElement;
+    if (active instanceof HTMLIFrameElement) {
+      try {
+        var inner = active.contentDocument && active.contentDocument.activeElement;
+        if (inner instanceof HTMLElement) return inner;
+        var body = active.contentDocument && active.contentDocument.body;
+        if (body && body.isContentEditable) return body;
+      } catch (err) {}
+    }
+    return active instanceof HTMLElement ? active : lastFocused;
+  }
+
+  async function insertManual() {
+    if (!state.manualShortcutEnabled) return { ok: false, reason: "disabled" };
+    var adapter = currentAdapter();
+    if (!adapter) return { ok: false, reason: "site" };
+    var focused = activeInFrame();
+    var composer = adapter.findComposer({ element: focused, lastFocused: focused || lastFocused });
+    if (!composer) return { ok: false, reason: "composer" };
+    var plan = planFor(composer, adapter);
+    if (plan.action !== "insert") return { ok: false, reason: plan.reason || "ignored" };
+    var element = composer.element;
+    var original = readComposerText(element);
+    var signature = SMS.signatureFor(state, adapter.id);
+    try {
+      insertSignatureInto(adapter.id, element, plan.insertion);
+    } catch (err) {
+      try { replaceEditorText(element, original); } catch (restoreErr) {}
+      return { ok: false, reason: "rejected" };
+    }
+    if (SMS.textMatchesPlan(readComposerText(element), original, plan.insertion) || await waitUntil(function () {
+      return SMS.textMatchesPlan(readComposerText(element), original, plan.insertion);
+    }, 8)) {
+      markPresent(element, signature);
+      showPlanWarning(plan);
+      log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element) });
+      return { ok: true };
+    }
+    replaceEditorText(element, original);
+    toast("The signature was not added, because the editor would have replaced your text. The original post was kept.");
+    log("verify", { adapter: adapter.id, ok: false, restored: true, composer: composerHook(element) });
+    return { ok: false, reason: "rejected" };
+  }
+
+  function fieldBlob(element) {
+    var placeholder = element instanceof HTMLTextAreaElement ? element.placeholder : "";
+    return ((element.getAttribute && element.getAttribute("aria-label")) || "") + " " +
+      ((element.getAttribute && element.getAttribute("placeholder")) || "") + " " +
+      ((element.getAttribute && element.getAttribute("data-placeholder")) || "") + " " +
+      placeholder + " " + ((element.getAttribute && element.getAttribute("name")) || "") + " " +
+      ((element.getAttribute && element.getAttribute("data-testid")) || "");
+  }
+
+  function xComposer(element) {
+    var testId = (element.getAttribute && element.getAttribute("data-testid")) || "";
+    var root = testId.indexOf("tweetTextarea_") === 0 && testId.indexOf("dm") < 0 ? element : element.closest && element.closest("[data-testid^='tweetTextarea_']");
+    if (!root || String(root.getAttribute("data-testid") || "").indexOf("dm") >= 0 || isSearch(root)) return null;
+    if (root.isContentEditable) return root;
+    var inner = root.querySelector && root.querySelector("[contenteditable='true'], [contenteditable='']");
+    return inner && !isSearch(inner) ? inner : null;
+  }
+
+  function xRecord(element) {
+    var reply = ((element.getAttribute("aria-label") || "").toLowerCase().indexOf("reply") >= 0) || !!(element.closest && element.closest("[data-testid='inline_reply_offscreen']"));
+    return { element: element, isReply: reply, maxLength: 280, urlWeight: true, enterBehavior: "newline" };
+  }
+
+  register({
+    id: "x",
+    label: "X",
+    hosts: ["x.com", "twitter.com"],
+    findComposer: function (ctx) {
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return !!xComposer(item); });
+      var box = node ? xComposer(node) : null;
+      return box ? xRecord(box) : null;
+    },
+    findSubmit: function (ctx) {
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        var testId = item.getAttribute && item.getAttribute("data-testid");
+        return testId === "tweetButton" || testId === "tweetButtonInline";
+      });
+      if (!button || isDisabled(button)) return null;
+      var scope = button.closest("[role='dialog'], form, article, section") || button.ownerDocument.body;
+      var focused = ctx.lastFocused ? xComposer(ctx.lastFocused) : null;
+      var box = focused && scope.contains(focused) ? focused : null;
+      if (!box) {
+        var areas = scope.querySelectorAll("[data-testid^='tweetTextarea_']");
+        for (var i = 0; i < areas.length; i += 1) {
+          var candidate = xComposer(areas[i]);
+          if (candidate) { box = candidate; break; }
+        }
+      }
+      return box ? { button: button, composer: xRecord(box) } : null;
+    }
+  });
+
+  function nextdoorBlob(element) {
+    return fieldBlob(element).toLowerCase();
+  }
+
+  function nextdoorReply(element) {
+    return (element.getAttribute("data-testid") || "") === "comment-add-reply-input" || /comment|reply/.test(nextdoorBlob(element));
+  }
+
+  function nextdoorRich(element) {
+    return element.getAttribute("data-slate-editor") != null || element.classList.contains("public-DraftEditor-content") || element.getAttribute("data-lexical-editor") === "true";
+  }
+
+  function nextdoorComposer(element, relaxed) {
+    if (element instanceof HTMLTextAreaElement) {
+      if (element.disabled || element.readOnly || isSearch(element)) return false;
+      var blob = nextdoorBlob(element);
+      if (blob.indexOf("search") >= 0) return false;
+      return nextdoorReply(element) || /composer|post|share|story|neighbor|comment|reply/.test(blob) || !!relaxed;
+    }
+    if (!element.isContentEditable || isSearch(element) || nextdoorBlob(element).indexOf("message") >= 0) return false;
+    return element.getAttribute("role") === "textbox" || nextdoorRich(element) || !!relaxed;
+  }
+
+  function nextdoorRecord(element) {
+    var reply = nextdoorReply(element);
+    return { element: element, isReply: reply, maxLength: 8192, urlWeight: false, enterBehavior: reply ? "submit" : "newline" };
+  }
+
+  function nextdoorButton(element) {
+    if ((element.getAttribute("data-testid") || "") === "inline-composer-reply-button") return true;
+    if (!isButton(element)) return false;
+    var name = cleanLabel(accessibleName(element));
+    if (exactSubmit(name)) return true;
+    return /^next$/i.test(name) && !!(element.closest && element.closest("[role='dialog'], form, [data-testid*='composer' i]"));
+  }
+
+  register({
+    id: "nextdoor",
+    label: "Nextdoor",
+    hosts: ["nextdoor.com"],
+    findComposer: function (ctx) {
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return nextdoorComposer(item, false); });
+      return node ? nextdoorRecord(node) : null;
+    },
+    findSubmit: function (ctx) {
+      var button = first(pathFrom(ctx.event, ctx.element), nextdoorButton);
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return nextdoorComposer(item, true); }, ctx.lastFocused);
+      if (!box) return null;
+      var record = nextdoorRecord(box);
+      var name = accessibleName(button).toLowerCase();
+      if ((button.getAttribute("data-testid") || "") === "inline-composer-reply-button" || /reply|comment/.test(name)) {
+        record.isReply = true;
+        record.enterBehavior = "submit";
+      }
+      return { button: button, composer: record };
+    }
+  });
+
+  function pickaxInline(element) {
+    return !!(element.closest && element.closest(".px-inline-editor")) || (element.hasAttribute && element.hasAttribute("data-placeholder"));
+  }
+
+  function pickaxComposer(element, relaxed) {
+    if (element.closest && element.closest("[data-sms-skip]") || isSearch(element)) return false;
+    if (element.classList && element.classList.contains("mce-content-body") && element.isContentEditable) return true;
+    var blob = fieldBlob(element).toLowerCase();
+    if (element instanceof HTMLTextAreaElement) {
+      if (element.disabled || element.readOnly) return false;
+      if (/search|email|password/.test(blob)) return false;
+      return /post|reply|comment|article|write|publish|caption/.test(blob) || !!relaxed;
+    }
+    if (!element.isContentEditable) return false;
+    if (/message|search|email|password/.test(blob)) return false;
+    return pickaxInline(element) || element.getAttribute("role") === "textbox" || element.getAttribute("data-lexical-editor") === "true" || element.getAttribute("data-slate-editor") != null || !!relaxed;
+  }
+
+  function pickaxRecord(element) {
+    var blob = fieldBlob(element).toLowerCase();
+    var reply = /reply|comment/.test(blob);
+    var inline = pickaxInline(element);
+    return { element: element, isReply: reply, maxLength: inline ? 1000 : null, urlWeight: false, enterBehavior: inline ? "submit" : "newline" };
+  }
+
+  register({
+    id: "pickax",
+    label: "Pickax",
+    hosts: ["pickax.com", "pickax.app"],
+    findComposer: function (ctx) {
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return pickaxComposer(item, false); });
+      return node ? pickaxRecord(node) : null;
+    },
+    findSubmit: function (ctx) {
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        if (!isButton(item)) return false;
+        var name = cleanLabel(accessibleName(item));
+        return exactSubmit(name) || /^(post anyways|update post)$/i.test(name);
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return pickaxComposer(item, true); }, ctx.lastFocused);
+      if (!box) return null;
+      var record = pickaxRecord(box);
+      if (/reply|comment/.test(accessibleName(button).toLowerCase())) record.isReply = true;
+      return { button: button, composer: record };
+    }
+  });
+
+  function facebookIgnored(element) {
+    var host = location.hostname || "";
+    var path = location.pathname || "";
+    if (/(^|\.)messenger\.com$/.test(host)) return true;
+    if (/^\/(messages|marketplace\/inbox|marketplace\/messages)(\/|$)/i.test(path)) return true;
+    if (/^\/stories(\/|$)/i.test(path)) return true;
+    if (!element) return false;
+    var label = cleanLabel(element.getAttribute && element.getAttribute("aria-label")).toLowerCase();
+    if (label === "message" || label.indexOf("message ") === 0 || label.indexOf("message to") === 0) return true;
+    if (/\b(direct message|messenger|chat)\b/.test(label)) return true;
+    if (element.closest && element.closest("[aria-label*='Messenger' i], [data-pagelet*='ChatTab' i], [aria-label*='Chat' i]")) return true;
+    return false;
+  }
+
+  function facebookKind(element) {
+    var box = editable(element) || element;
+    if (!(box instanceof HTMLElement) || !box.isContentEditable) return "ignore";
+    if (isSearch(box) || facebookIgnored(box)) return "ignore";
+    var lexical = box.getAttribute("data-lexical-editor") === "true" || !!(box.querySelector && box.querySelector("[data-lexical-text='true']"));
+    var textbox = box.getAttribute("role") === "textbox";
+    if (!lexical && !textbox) return "ignore";
+    var hint = ((box.getAttribute("aria-label") || "") + " " + (box.getAttribute("aria-placeholder") || "") + " " + (box.getAttribute("placeholder") || "")).toLowerCase();
+    if (/comment|reply|answer|comentario|commentaire|commento|kommentar|回复|回覆|评论/.test(hint)) return "comment";
+    if (/on your mind|create a (public )?post|write something|start a post|what are you thinking/.test(hint)) return "post";
+    if (box.closest && box.closest("[aria-label*='comment' i], [data-testid*='comment' i], [data-pagelet*='Comment' i]")) return "comment";
+    if (box.closest && box.closest("[role='article']")) return "comment";
+    if (box.closest && box.closest("[role='dialog'], [data-pagelet*='Composer' i]")) return "post";
+    if (lexical || textbox) return "unknown";
+    return "ignore";
+  }
+
+  function facebookRecord(element, kind) {
+    var reply = kind === "comment";
+    return {
+      element: element,
+      isReply: reply,
+      maxLength: reply ? 8000 : 63206,
+      urlWeight: false,
+      enterBehavior: reply ? "submit" : "newline"
+    };
+  }
+
+  function facebookTool(name) {
+    return /photo|video|gif|feeling|tag people|sticker|emoji|poll|live video|check in|life event|background|camera|music/.test(name);
+  }
+
+  function soleFacebookAction(button) {
+    if (!isButton(button) || isDisabled(button)) return false;
+    var name = cleanLabel(accessibleName(button)).toLowerCase();
+    if (!name || facebookTool(name) || name.length > 24) return false;
+    if (button.getAttribute("aria-haspopup")) return false;
+    var cursor = button;
+    for (var depth = 0; cursor && depth < 8; depth += 1) {
+      var actions = [];
+      var candidates = cursor.querySelectorAll ? cursor.querySelectorAll("button, [role='button'], input[type='submit']") : [];
+      for (var i = 0; i < candidates.length; i += 1) {
+        var item = candidates[i];
+        var itemName = cleanLabel(accessibleName(item)).toLowerCase();
+        if (!itemName || facebookTool(itemName) || item.getAttribute("aria-haspopup") || itemName.length > 24) continue;
+        actions.push(item);
+      }
+      var hasComposer = false;
+      var boxes = composersIn(cursor);
+      for (var b = 0; b < boxes.length; b += 1) {
+        if (facebookKind(boxes[b]) !== "ignore") hasComposer = true;
+      }
+      if (hasComposer && actions.length === 1 && (actions[0] === button || actions[0].contains(button))) return true;
+      if (cursor === button.ownerDocument.body) break;
+      cursor = cursor.parentElement;
+    }
+    return false;
+  }
+
+  register({
+    id: "facebook",
+    label: "Facebook",
+    hosts: ["facebook.com"],
+    findComposer: function (ctx) {
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) {
+        var kind = facebookKind(item);
+        return kind === "comment" || kind === "post";
+      });
+      if (!node) return null;
+      var kind = facebookKind(node);
+      if (kind !== "comment" && kind !== "post") return null;
+      return facebookRecord(editable(node) || node, kind);
+    },
+    findSubmit: function (ctx) {
+      var nodes = pathFrom(ctx.event, ctx.element);
+      var button = first(nodes, function (item) {
+        return isButton(item) && (phraseSubmit(accessibleName(item)) || exactSubmit(accessibleName(item)));
+      });
+      if (!button) {
+        var clicked = first(nodes, isButton);
+        if (clicked && soleFacebookAction(clicked)) button = clicked;
+      }
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return facebookKind(item) !== "ignore"; }, ctx.lastFocused);
+      if (!box) return null;
+      var kind = facebookKind(box);
+      if (kind === "ignore") return null;
+      if (kind === "unknown") {
+        var name = accessibleName(button).toLowerCase();
+        kind = /comment|reply|answer/.test(name) ? "comment" : "post";
+      }
+      return { button: button, composer: facebookRecord(box, kind) };
+    }
+  });
+
+  function truthIgnored(element) {
+    var path = location.pathname || "";
+    if (/^\/(conversations|messages|directs?|direct_messages|chats?)(\/|$)/i.test(path)) return true;
+    if (!element) return false;
+    var blob = fieldBlob(element).toLowerCase();
+    if (/\b(direct message|private message|search|display name|bio|website)\b/.test(blob)) return true;
+    if (element.closest && element.closest("[aria-label*='Direct message' i], [aria-label*='Conversation' i], [data-testid*='conversation' i]")) return true;
+    return false;
+  }
+
+  function truthComposer(element, relaxed) {
+    if (truthIgnored(element) || isSearch(element)) return false;
+    var blob = fieldBlob(element).toLowerCase();
+    if (/search|email|password|display name|bio|website/.test(blob)) return false;
+    var region = element.closest && element.closest("[role='dialog'], [class*='compose' i], [data-testid*='compose' i], [aria-label*='compose' i], [aria-label*='Write' i]");
+    if (element instanceof HTMLTextAreaElement) {
+      if (element.disabled || element.readOnly) return false;
+      if (/truth|post|reply|comment|what|compose|write/.test(blob) || region) return true;
+      return !!relaxed;
+    }
+    if (!element.isContentEditable) return false;
+    if (element.getAttribute("role") !== "textbox" && element.getAttribute("data-lexical-editor") !== "true") return false;
+    return !/message|search|bio/.test(blob);
+  }
+
+  function truthCap(element) {
+    if (!(element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement)) return null;
+    var max = element.maxLength;
+    if (typeof max === "number" && max > 0 && max < 100000) return max;
+    return null;
+  }
+
+  function truthRecord(element, button) {
+    var blob = (fieldBlob(element) + " " + (button ? accessibleName(button) : "")).toLowerCase();
+    var reply = /reply|comment/.test(blob);
+    return { element: element, isReply: reply, maxLength: truthCap(element), urlWeight: false, enterBehavior: "newline" };
+  }
+
+  register({
+    id: "truthsocial",
+    label: "Truth Social",
+    hosts: ["truthsocial.com"],
+    findComposer: function (ctx) {
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return truthComposer(item, false); });
+      return node ? truthRecord(node, null) : null;
+    },
+    findSubmit: function (ctx) {
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        if (!isButton(item)) return false;
+        var name = cleanLabel(accessibleName(item));
+        return exactSubmit(name) || phraseSubmit(name);
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return truthComposer(item, true); }, ctx.lastFocused);
+      if (!box || truthIgnored(box)) return null;
+      return { button: button, composer: truthRecord(box, button) };
+    }
+  });
+
+  function customComposer(element, relaxed) {
+    if (element.closest && element.closest("[data-sms-skip]") || isSearch(element)) return false;
+    if (element instanceof HTMLTextAreaElement) return !element.disabled && !element.readOnly;
+    if (!element.isContentEditable) return false;
+    return element.getAttribute("role") === "textbox" || element.getAttribute("data-lexical-editor") === "true" || element.classList.contains("mce-content-body") || element.getAttribute("aria-multiline") === "true" || !!relaxed;
+  }
+
+  function customAdapter(site) {
+    return {
+      id: site.id,
+      label: site.label,
+      hosts: [site.host],
+      findComposer: function (ctx) {
+        var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return customComposer(item, false); });
+        if (!node) return null;
+        var name = (fieldBlob(node) + " " + accessibleName(node)).toLowerCase();
+        return {
+          element: node,
+          isReply: /reply|comment/.test(name),
+          maxLength: site.maxLength,
+          urlWeight: false,
+          enterBehavior: site.enterSubmits ? "submit" : "newline"
+        };
+      },
+      findSubmit: function (ctx) {
+        var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+          if (item instanceof HTMLButtonElement && item.type === "submit") return true;
+          return isButton(item) && exactSubmit(accessibleName(item));
+        });
+        if (!button || isDisabled(button)) return null;
+        var box = nearestComposer(button, function (item) { return customComposer(item, true); }, ctx.lastFocused);
+        if (!box) return null;
+        var record = this.findComposer({ element: box, lastFocused: ctx.lastFocused });
+        if (!record) return null;
+        if (/reply|comment/.test(accessibleName(button).toLowerCase())) record.isReply = true;
+        return { button: button, composer: record };
+      }
+    };
+  }
+
+  function start() {
+    if (location.protocol === "chrome-extension:" || location.protocol === "moz-extension:") return;
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("keydown", function (event) {
+      if (state.toggleShortcutFallback && SMS.shortcutMatches(event, state.toggleShortcutFallback)) {
+        event.preventDefault();
+        event.stopPropagation();
+        try { SMS.api().runtime.sendMessage({ type: "toggle-extension" }); } catch (err) {}
+        return;
+      }
+      if (!__smsSkip(event)) onKeyDown(event);
+    }, true);
+    window.addEventListener("focusin", onFocusIn, true);
+    boot = (async function () {
+      try {
+        state = await SMS.loadSettings();
+      } catch (err) {
+        console.error("[Social Media Signature] Could not read saved settings.", err);
+        state = SMS.defaultSettings();
+      }
+      ready = true;
+      log("startup", { adapter: (currentAdapter() || {}).id || "none" });
+      try {
+        SMS.api().storage.onChanged.addListener(function (changes, area) {
+          if ((area === "sync" && changes[SMS.SETTINGS_KEY]) || (area === "local" && changes[SMS.LOCAL_SIGNATURES_KEY])) {
+            SMS.loadSettings().then(function (next) { state = next; }).catch(function () {});
+          }
+        });
+        SMS.api().runtime.onMessage.addListener(function (message, sender, respond) {
+          if (message && message.type === "ping") {
+            respond({ ok: true, adapter: (currentAdapter() || {}).id || null });
+            return;
+          }
+          if (message && message.type === "insert-manual") {
+            insertManual().then(respond);
+            return true;
+          }
+          return undefined;
+        });
+      } catch (err) {
+        console.error("[Social Media Signature] Could not subscribe to settings.", err);
+      }
+    })();
+  }
+
+  try { start(); } catch (err) {
+    console.error("[Social Media Signature] Could not start.", err);
+  }
+
+  try {
+    if (globalThis.__SMS_ALLOW_TEST__) {
+      globalThis.__SMS_TEST__ = {
+        getSite: SMS.getSite,
+        normalizeSettings: SMS.normalizeSettings,
+        planInsertion: SMS.planInsertion,
+        listAdapters: function () { return adapters.map(function (item) { return item.id; }); },
+        findAdapter: findAdapter,
+        version: SMS.VERSION,
+        shouldApply: SMS.shouldApply,
+        signatureFor: SMS.signatureFor,
+        textMatchesPlan: SMS.textMatchesPlan,
+        insertRichText: insertRichText,
+        readComposerText: readComposerText,
+        insertSignatureInto: insertSignatureInto,
+        replaceEditorText: replaceEditorText
+      };
+    }
+  } catch (err) {}
+})();

@@ -14,40 +14,47 @@
         <div>
           <h1>Social Media Signature Tool</h1>
           <p class="lede">Your signature is added when you press the site’s post button, or when you use that site’s submit shortcut. Opening a composer leaves the text alone.</p>
+          <p class="lede">The toolbar badge reads ON or OFF, the same as the master switch.</p>
         </div>
       </header>
 
       <p id="load-error" class="banner error hidden"></p>
+      <p id="quota-note" class="banner hidden">These signatures are stored on this device only. Together they are too large for browser sync. Shorten them if you want them to sync to your other devices.</p>
 
       <section class="card">
         <label class="toggle">
           <input id="global-enabled" type="checkbox" />
           <span>
             <strong>Extension on</strong>
-            <span class="hint">The master switch. Checked sites below are the only places a signature is added.</span>
+            <span class="hint">The master switch. Sites set to Off below are left alone. The badge shows ON or OFF.</span>
           </span>
         </label>
+        <p class="hint" id="toggle-shortcut">On/off shortcut: checking…</p>
+        <p class="hint">Change the keys in your browser’s extension shortcut settings. That shortcut works on every site. Chrome, Edge, Brave, and Vivaldi: <span class="mono">chrome://extensions/shortcuts</span>, <span class="mono">edge://extensions/shortcuts</span>, <span class="mono">brave://extensions/shortcuts</span>, or <span class="mono">vivaldi://extensions/shortcuts</span>. Opera: <span class="mono">opera://extensions/shortcuts</span>. Firefox: open <span class="mono">about:addons</span>, click the gear, then Manage Extension Shortcuts. This page cannot open those browser addresses for you.</p>
+        <label class="field">
+          <span>Backup shortcut, used on supported sites and on this page</span>
+          <input id="toggle-capture" type="text" readonly placeholder="Click here, then press Alt, Shift, Ctrl, or Cmd plus a key" />
+        </label>
+        <p class="hint">Press Escape in that box to clear the backup. The browser shortcut above is the one that works everywhere. This backup also runs on sites the extension already covers, and here, including when the browser shortcut is unset. It does not ask for access to other websites.</p>
       </section>
 
       <section class="card">
-        <div class="spread">
-          <h2>Sites</h2>
-          <span class="actions">
-            <button type="button" class="ghost" id="select-all">Select all</button>
-            <button type="button" class="ghost" id="select-none">Clear all</button>
+        <label class="toggle">
+          <input id="use-same" type="checkbox" />
+          <span>
+            <strong>Use same signature for all</strong>
+            <span class="hint">When this is on, every site uses the signature below. Per-site boxes stay visible and greyed out. Turn it off to write a different signature for a site. A blank per-site box still uses the main signature.</span>
           </span>
-        </div>
-        <p class="hint">Uncheck a site to post there with no signature. Expand a row to give that site its own text.</p>
-        <div id="site-list"></div>
+        </label>
       </section>
 
       <section class="card">
         <h2>Signature</h2>
         <label class="field">
           <span>Text added to the end of the post</span>
-          <textarea id="signature" rows="5" placeholder="Your name, a short sign-off, or a link"></textarea>
+          <textarea id="signature" rows="5" maxlength="1500" placeholder="Your name, a short sign-off, or a link"></textarea>
         </label>
-        <p class="hint">Links stay as plain text, so the site can turn them into links. Stored only in your browser’s sync storage, up to 1,500 characters.</p>
+        <p class="hint">Links stay as plain text, so the site can turn them into links. Up to 1,500 characters per box. Stored in the browser’s sync storage when they fit, and on this device only when they do not.</p>
         <label class="field">
           <span>Separator</span>
           <select id="separator">
@@ -65,23 +72,35 @@
         <div id="preview" class="preview"></div>
       </section>
 
-      <section class="card grid-2">
-        <div>
-          <h2>Which posts</h2>
-          <div class="choices" id="reply-policy">
-            <label><input type="radio" name="reply" value="all" /> Posts, comments, and replies</label>
-            <label><input type="radio" name="reply" value="skip-replies" /> Skip replies and comments</label>
-            <label><input type="radio" name="reply" value="replies-only" /> Replies and comments only</label>
-          </div>
+      <section class="card">
+        <div class="spread">
+          <h2>Sites</h2>
+          <span class="actions">
+            <button type="button" class="ghost" id="select-all">Select all</button>
+            <button type="button" class="ghost" id="select-none">Clear all</button>
+          </span>
         </div>
-        <div>
-          <h2>Length</h2>
-          <div class="choices" id="length-policy">
-            <label><input type="radio" name="length" value="warn" /> Add it, and warn if the post looks too long</label>
-            <label><input type="radio" name="length" value="trim" /> Trim the signature so the post fits</label>
-            <label><input type="radio" name="length" value="skip" /> Skip the signature if the post would be too long</label>
-          </div>
-          <p class="hint">X’s standard limit is 280. The warning still adds the signature, so Premium posts are not blocked.</p>
+        <p class="hint">Choose when each site gets a signature. Select all sets every site to posts and replies. Clear all turns every site off. Comments count as replies.</p>
+        <div id="site-list"></div>
+      </section>
+
+      <section class="card">
+        <h2>Length</h2>
+        <div class="choices" id="length-policy">
+          <label><input type="radio" name="length" value="warn" /> Add it, and warn if the post looks too long</label>
+          <label><input type="radio" name="length" value="trim" /> Trim the signature so the post fits</label>
+          <label><input type="radio" name="length" value="skip" /> Skip the signature if the post would be too long</label>
+        </div>
+        <p class="hint">X’s standard limit is 280. The warning still adds the signature, so Premium posts are not blocked.</p>
+      </section>
+
+      <section class="card">
+        <h2>Extra sites</h2>
+        <p class="hint">This choice applies only to extra sites whose Apply when menu says “Use the extra-sites choice.” X, Nextdoor, Pickax, Facebook, and Truth Social use their own menus above.</p>
+        <div class="choices" id="reply-policy">
+          <label><input type="radio" name="reply" value="all" /> Posts, comments, and replies</label>
+          <label><input type="radio" name="reply" value="skip-replies" /> Posts only</label>
+          <label><input type="radio" name="reply" value="replies-only" /> Replies and comments only</label>
         </div>
       </section>
 
@@ -90,22 +109,22 @@
         <label class="toggle">
           <input id="manual" type="checkbox" />
           <span>
-            <strong>Alt+Shift+S inserts without posting</strong>
-            <span class="hint">Off by default. While this is off, the shortcut does nothing. Change the keys in your browser’s extension shortcut settings.</span>
+            <strong id="manual-label">Alt+Shift+S inserts without posting</strong>
+            <span class="hint">Off by default. While this is off, the shortcut does nothing, and it never presses Post. Rebind it on the same browser shortcut page as the on/off keys. The line above shows the keys the browser reports right now.</span>
           </span>
         </label>
         <label class="toggle" style="margin-top: 12px">
           <input id="debug" type="checkbox" />
           <span>
             <strong>Debug log</strong>
-            <span class="hint">Off by default. When on, the page console shows which adapter matched, the composer, the button, and whether the text matched. It does not print the text of your post.</span>
+            <span class="hint">Off by default. When on, the page console shows which adapter matched, the composer hook, the button hook, and whether verification passed. It does not print the post or the signature.</span>
           </span>
         </label>
       </section>
 
       <section class="card">
         <h2>Add a site</h2>
-        <p class="hint">The browser will ask permission for that domain only. The extension then watches its post, reply, and comment buttons. Enter stays a new line unless you say that site submits with Enter. Ctrl or Cmd+Enter always counts as submit.</p>
+        <p class="hint">The browser will ask permission for that domain only. The extension then watches its post, reply, and comment buttons. Enter stays a new line unless you say that site submits with Enter. Ctrl or Cmd+Enter always counts as submit. Messenger, Threads, and Instagram cannot be added.</p>
         <div id="custom-list"></div>
         <p id="custom-empty" class="hint">No extra sites yet.</p>
         <div class="grid-2">
@@ -130,11 +149,13 @@
 
       <section class="card privacy">
         <h2>Privacy</h2>
-        <p>The signature and these switches stay in browser sync storage. If you are signed into the browser, the browser vendor may sync that storage between your devices. This extension does not run a server, send analytics, or read posts for any other purpose.</p>
+        <p>The signature and these switches stay in browser sync storage when they fit. If five long signatures would pass the browser’s per-item sync limit, the signature text is kept in local storage on this device instead, and the note at the top of this page says so. If you are signed into the browser, the browser vendor may sync the settings that still fit. This extension does not run a server, send analytics, or read posts for any other purpose.</p>
+        <p>The extension runs on X, Nextdoor, Pickax, Facebook, and Truth Social, plus any domain you add. It does not run on Messenger. Direct messages, chats, and Grok conversations are not signed.</p>
         <p>Post text is read on your device at the moment you submit, so the signature is not added twice and so length limits can be respected. It is not saved.</p>
         <p id="save-status" class="status" aria-live="polite"></p>
       </section>
     </main>
+    <script src="shared.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

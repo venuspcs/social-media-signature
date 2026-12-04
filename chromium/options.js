@@ -1,9 +1,444 @@
-"use strict";(()=>{function h(){let e=globalThis,t=e.browser??e.chrome;if(!t)throw new Error("Extension APIs are unavailable in this context.");return t}function S(e){return new Promise((t,n)=>{let r=!1,a=s=>{r||(r=!0,t(s))},o=s=>{r||(r=!0,n(s instanceof Error?s:new Error(String(s))))};try{let s=e(l=>{let c=h().runtime?.lastError;c?.message?o(new Error(c.message)):a(l)});s&&typeof s.then=="function"&&s.then(a,o)}catch(s){o(s)}})}var ee=/https?:\/\/[^\s]+/gi;function te(e,t=!1){if(!e)return 0;if(!t)return Array.from(e).length;let n=0,r=0;for(let a of e.matchAll(ee)){let o=a.index??0;n+=Array.from(e.slice(r,o)).length;let s=a[0],l=/[),.;!?]+$/.exec(s);l&&l[0].length<s.length?(s=s.slice(0,-l[0].length),n+=23+Array.from(l[0]).length):n+=23,r=o+a[0].length}return n+=Array.from(e.slice(r)).length,n}function B(e){return e.replace(/\u00a0/g," ").replace(/\s+/g," ").trim()}function ne(e,t){let n=B(t);return n?B(e).endsWith(n):!1}function re(e,t,n=""){if(!e.trim())return"";if(t==="em-dash")return" \u2014 ";if(t==="custom"){let s=n.slice(0,40);return s.length>0?s:`
+"use strict";
+(function () {
+  var SMS = globalThis.SMS;
+  var globalEnabled = document.querySelector("#global-enabled");
+  var useSame = document.querySelector("#use-same");
+  var signature = document.querySelector("#signature");
+  var separator = document.querySelector("#separator");
+  var customSeparator = document.querySelector("#custom-separator");
+  var customSeparatorField = document.querySelector("#custom-separator-field");
+  var preview = document.querySelector("#preview");
+  var siteList = document.querySelector("#site-list");
+  var customList = document.querySelector("#custom-list");
+  var customEmpty = document.querySelector("#custom-empty");
+  var manual = document.querySelector("#manual");
+  var manualLabel = document.querySelector("#manual-label");
+  var debugBox = document.querySelector("#debug");
+  var addStatus = document.querySelector("#add-status");
+  var saveStatus = document.querySelector("#save-status");
+  var loadError = document.querySelector("#load-error");
+  var quotaNote = document.querySelector("#quota-note");
+  var toggleShortcut = document.querySelector("#toggle-shortcut");
+  var toggleCapture = document.querySelector("#toggle-capture");
+  var settings = SMS.defaultSettings();
+  var timer = 0;
+  var rendering = false;
+  var capturing = false;
 
-`}let r=/\n*$/.exec(e)?.[0].length??0,o=Math.max(0,(t==="newline"?1:2)-r);return`
-`.repeat(o)}function oe(e,t,n,r,a){let o=e+t;if(a(o)>=r)return null;let s=Array.from(n),l=1,c=s.length,g=0;for(;l<=c;){let y=l+c>>1,Z=s.slice(0,y).join("");a(o+Z)<=r?(g=y,l=y+1):c=y-1}if(g<=0)return null;let u=s.slice(0,g).join(""),m=u.replace(/\s+\S*$/u,"").trimEnd();return m&&m!==u&&a(o+m)<=r&&(u=m),u.trimEnd()||null}function z(e){let t=e.signature.replace(/\u00a0/g," ").trim(),n=e.body??"";if(!t)return{action:"skip",reason:"empty-signature"};if(!n.trim())return{action:"skip",reason:"empty-body"};if(ne(n,t))return{action:"skip",reason:"already-present"};let r=e.count??(m=>te(m,!1)),a=re(n,e.separator,e.customSeparator),o=e.maxLength,s=o==null||o<=0,l=a+t,c=n+l;if(s||r(c)<=o)return{action:"insert",insertion:l,combined:c};if(e.lengthPolicy==="warn")return{action:"insert",insertion:l,combined:c,warning:ie(o,r(c))};if(e.lengthPolicy==="skip")return{action:"skip",reason:"too-long",warning:`Signature skipped because it would exceed the ${o} character limit.`};let g=oe(n,a,t,o,r);if(!g)return{action:"skip",reason:"too-long",warning:`Signature skipped because it would exceed the ${o} character limit.`};let u=a+g;return{action:"insert",insertion:u,combined:n+u,trimmed:!0,warning:`Signature trimmed to fit the ${o} character limit.`}}function ie(e,t){let n=`This post is about ${t} characters, over the ${e} character limit.`;return e===280?`${n} Standard X accounts may refuse it. Premium accounts can ignore this.`:n}var K={sites:[{id:"x",label:"X",blurb:"Posts and replies on x.com and twitter.com",hosts:["x.com","twitter.com"],matches:["*://x.com/*","*://*.x.com/*","*://twitter.com/*","*://*.twitter.com/*"],limitNote:"Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn."},{id:"nextdoor",label:"Nextdoor",blurb:"Posts and comments on nextdoor.com",hosts:["nextdoor.com"],matches:["*://nextdoor.com/*","*://*.nextdoor.com/*"],limitNote:"Neighbor posts are limited to about 8,192 characters."},{id:"pickax",label:"Pickax",blurb:"Posts, replies, and article editors on pickax.com",hosts:["pickax.com","pickax.app"],matches:["*://pickax.com/*","*://*.pickax.com/*","*://pickax.app/*","*://*.pickax.app/*"],limitNote:"No character cap is enforced here yet. Confirm the live composer if a post is cut off."}]};var f=K.sites;function W(e,t){let n=e.trim().toLowerCase().replace(/\.$/,""),r=t.trim().toLowerCase().replace(/^\*\./,"").replace(/\.$/,"");return!n||!r?!1:n===r||n.endsWith(`.${r}`)}function ae(e){let t=e.trim().toLowerCase();return t?f.find(n=>n.hosts.some(r=>W(t,r)))??null:null}function le(e){return ae(e)!==null}function F(e){let t=e.trim().toLowerCase();return t?(t=t.replace(/^[a-z][a-z0-9+.-]*:\/\//,""),t=t.split(/[/?#]/)[0]??"",t=t.replace(/:\d+$/,""),t=t.replace(/^\*\./,"").replace(/\.$/,""),!t||t.includes("*")||t.includes(" ")||t.includes("@")?{error:"Enter a plain domain, without wildcards or a path."}:/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t)?t.split(".").some(r=>r.length===0||r.length>63||r.startsWith("-")||r.endsWith("-"))?{error:"That does not look like a domain."}:le(t)?{error:"That site is already in the built-in list. Use its checkbox."}:{host:t,patterns:[`*://${t}/*`,`*://*.${t}/*`]}:{error:"That does not look like a domain."}):{error:"Enter a domain, like example.com."}}function k(e){return`c-${e.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)}`}var w="settings",ce=1500,ue=["blank-line","em-dash","newline","custom"],de=["warn","trim","skip"],me=["all","skip-replies","replies-only"];function R(){return{enabled:!0,overrideSignature:"",replyPolicy:"inherit"}}function P(){let e={};for(let t of f)e[t.id]=R();return{version:1,globalEnabled:!0,signature:"",separator:"blank-line",customSeparator:" \u2014 ",replyPolicy:"all",lengthPolicy:"warn",manualShortcutEnabled:!1,debug:!1,sites:e,customSites:[]}}function M(e){return String(e??"").replace(/\u0000/g,"").slice(0,ce)}function U(e,t){return e==="inherit"||e==="all"||e==="skip-replies"||e==="replies-only"?e:t}function pe(e,t){let n=e??{};return{enabled:typeof n.enabled=="boolean"?n.enabled:t,overrideSignature:M(n.overrideSignature),replyPolicy:U(n.replyPolicy,"inherit")}}function ge(e){if(!e||typeof e!="object")return null;let t=e,n=String(t.host??"").trim().toLowerCase();if(!n||!/^[a-z0-9.-]+$/.test(n))return null;let r=Array.isArray(t.matchPatterns)?t.matchPatterns.map(o=>String(o)).filter(o=>o.startsWith("*://")&&o.length<200).slice(0,4):[`*://${n}/*`,`*://*.${n}/*`],a=typeof t.maxLength=="number"&&t.maxLength>0?Math.min(Math.floor(t.maxLength),1e5):null;return{id:String(t.id||k(n)).slice(0,80),label:String(t.label||n).slice(0,80),host:n,matchPatterns:r,enabled:t.enabled!==!1,overrideSignature:M(t.overrideSignature),replyPolicy:U(t.replyPolicy,"inherit"),enterSubmits:t.enterSubmits===!0,maxLength:a}}function b(e){let t=P(),n=e??{},r={};for(let s of f)r[s.id]=pe(n.sites?.[s.id],!0);let a=new Set,o=[];for(let s of Array.isArray(n.customSites)?n.customSites:[]){let l=ge(s);if(!(!l||a.has(l.id)||a.has(l.host))&&(a.add(l.id),a.add(l.host),o.push(l),o.length>=20))break}return{version:1,globalEnabled:n.globalEnabled!==!1,signature:M(n.signature),separator:ue.includes(n.separator)?n.separator:t.separator,customSeparator:String(n.customSeparator??t.customSeparator).slice(0,40),replyPolicy:me.includes(n.replyPolicy)?n.replyPolicy:t.replyPolicy,lengthPolicy:de.includes(n.lengthPolicy)?n.lengthPolicy:t.lengthPolicy,manualShortcutEnabled:n.manualShortcutEnabled===!0,debug:n.debug===!0,sites:r,customSites:o}}async function Y(){let e=await S(t=>{h().storage.sync.get(w,t)});return b(e?.[w])}async function O(e){let t=b(e);await S(n=>{h().storage.sync.set({[w]:t},n)})}function _(e){h().storage.onChanged.addListener((t,n)=>{n!=="sync"||!t[w]||e(b(t[w].newValue))})}var H=document.querySelector("#global-enabled"),E=document.querySelector("#signature"),$=document.querySelector("#separator"),L=document.querySelector("#custom-separator"),J=document.querySelector("#custom-separator-field"),he=document.querySelector("#preview"),G=document.querySelector("#site-list"),j=document.querySelector("#custom-list"),fe=document.querySelector("#custom-empty"),I=document.querySelector("#manual"),q=document.querySelector("#debug"),v=document.querySelector("#add-status"),V=document.querySelector("#save-status"),X=document.querySelector("#load-error"),i=P(),D=0,p=!1;function T(){p=!0,H.checked=i.globalEnabled,document.activeElement!==E&&(E.value=i.signature),$.value=i.separator,document.activeElement!==L&&(L.value=i.customSeparator),J.classList.toggle("hidden",i.separator!=="custom"),I.checked=i.manualShortcutEnabled,q.checked=i.debug;let e=document.querySelector(`input[name="reply"][value="${i.replyPolicy}"]`);e&&(e.checked=!0);let t=document.querySelector(`input[name="length"][value="${i.lengthPolicy}"]`);t&&(t.checked=!0),C(),ye(),A(),p=!1}function C(){let e=z({body:"Your post",signature:i.signature.trim()||"Your signature",separator:i.separator,customSeparator:i.customSeparator,lengthPolicy:"warn",maxLength:null});he.textContent=e.action==="insert"?e.combined:"Your post"}function ye(){G.replaceChildren();for(let e of f){let t=i.sites[e.id]??R(),n=document.createElement("div");n.className="site";let r=document.createElement("input");r.type="checkbox",r.checked=t.enabled,r.setAttribute("aria-label",`Use signature on ${e.label}`),r.addEventListener("change",()=>{t.enabled=r.checked,i.sites[e.id]=t,d()});let a=document.createElement("span"),o=document.createElement("strong");o.textContent=e.label;let s=document.createElement("small");s.textContent=e.blurb,a.append(o,s);let l=document.createElement("small");l.textContent=e.limitNote,n.append(r,a,l);let c=document.createElement("details");c.className="details";let g=document.createElement("summary");g.textContent="Override for this site";let u=document.createElement("textarea");u.rows=3,u.placeholder="Leave blank to use the main signature",u.value=t.overrideSignature,u.addEventListener("input",()=>{t.overrideSignature=u.value,i.sites[e.id]=t,N()});let m=document.createElement("select");m.innerHTML=`
-      <option value="inherit">Use the global posts / replies choice</option>
-      <option value="all">Posts, comments, and replies</option>
-      <option value="skip-replies">Skip replies and comments</option>
-      <option value="replies-only">Replies and comments only</option>
-    `,m.value=t.replyPolicy,m.addEventListener("change",()=>{t.replyPolicy=m.value,i.sites[e.id]=t,d()}),c.append(g,u,m);let y=document.createElement("div");y.append(n,c),G.append(y)}}function A(){j.replaceChildren(),fe.classList.toggle("hidden",i.customSites.length>0);for(let e of i.customSites){let t=document.createElement("div");t.className="spread";let n=document.createElement("label");n.className="toggle";let r=document.createElement("input");r.type="checkbox",r.checked=e.enabled,r.addEventListener("change",()=>{e.enabled=r.checked,d().then(()=>x())});let a=document.createElement("span");a.textContent=`${e.label} \xB7 ${e.host}`,n.append(r,a);let o=document.createElement("button");o.type="button",o.className="ghost danger",o.textContent="Remove",o.addEventListener("click",()=>void Se(e)),t.append(n,o),j.append(t)}}async function d(){try{i=b(i),await O(i),V.textContent="Saved"}catch{V.textContent="Could not save. Shorten the signature and try again."}}function N(){window.clearTimeout(D),D=window.setTimeout(()=>void d(),250)}async function x(){try{await S(e=>{h().runtime.sendMessage({type:"sync-custom-scripts"},e)})}catch{v.textContent="The site is saved. Reload the extension if it does not run there yet."}}async function Se(e){try{await S(t=>{h().permissions.remove({origins:e.matchPatterns},t)})}catch{}i.customSites=i.customSites.filter(t=>t.id!==e.id),await d(),await x(),A()}function Q(e){return document.querySelector(`input[name="${e}"]:checked`)?.value??""}H.addEventListener("change",()=>{p||(i.globalEnabled=H.checked,d())});E.addEventListener("input",()=>{p||(i.signature=E.value,C(),N())});$.addEventListener("change",()=>{p||(i.separator=$.value,J.classList.toggle("hidden",i.separator!=="custom"),C(),d())});L.addEventListener("input",()=>{p||(i.customSeparator=L.value,C(),N())});document.querySelectorAll('input[name="reply"]').forEach(e=>{e.addEventListener("change",()=>{p||(i.replyPolicy=Q("reply"),d())})});document.querySelectorAll('input[name="length"]').forEach(e=>{e.addEventListener("change",()=>{p||(i.lengthPolicy=Q("length"),d())})});I.addEventListener("change",()=>{p||(i.manualShortcutEnabled=I.checked,d())});q.addEventListener("change",()=>{p||(i.debug=q.checked,d())});document.querySelector("#select-all")?.addEventListener("click",()=>{for(let e of f)i.sites[e.id].enabled=!0;for(let e of i.customSites)e.enabled=!0;T(),d().then(()=>x())});document.querySelector("#select-none")?.addEventListener("click",()=>{for(let e of f)i.sites[e.id].enabled=!1;for(let e of i.customSites)e.enabled=!1;T(),d().then(()=>x())});document.querySelector("#add-site")?.addEventListener("click",()=>{let e=document.querySelector("#custom-host"),t=document.querySelector("#custom-limit"),n=document.querySelector("#custom-enter"),r=F(e.value);if("error"in r){v.textContent=r.error;return}if(i.customSites.some(o=>o.host===r.host)){v.textContent="That site is already on the list.";return}S(o=>{h().permissions.request({origins:r.patterns},o)}).then(async o=>{if(!o){v.textContent="Permission was not granted, so the site was not added.";return}let s=Number(t.value),l={id:k(r.host),label:r.host,host:r.host,matchPatterns:r.patterns,enabled:!0,overrideSignature:"",replyPolicy:"inherit",enterSubmits:n.checked,maxLength:Number.isFinite(s)&&s>0?Math.floor(s):null};i.customSites.push(l),e.value="",t.value="",n.checked=!1,v.textContent=`Added ${r.host}. The signature runs there after you reload that tab.`,await d(),await x(),A()}).catch(()=>{v.textContent="The browser did not accept the permission request."})});async function be(){try{i=await Y()}catch{i=P(),X.textContent="Saved settings could not be read. You can still edit, and a later save will try again.",X.classList.remove("hidden")}T();try{_(e=>{p||(i=b(e),T())})}catch{}}be();})();
+  function selected(name) {
+    var node = document.querySelector('input[name="' + name + '"]:checked');
+    return node ? node.value : "";
+  }
+
+  function paintPreview() {
+    var plan = SMS.planInsertion({
+      body: "Your post",
+      signature: settings.signature.trim() || "Your signature",
+      separator: settings.separator,
+      customSeparator: settings.customSeparator,
+      lengthPolicy: "warn",
+      maxLength: null
+    });
+    preview.textContent = plan.action === "insert" ? plan.combined : "Your post";
+  }
+
+  function applyOptions(site, bothLabel) {
+    return [
+      ["off", "Off"],
+      ["posts", "Posts only"],
+      ["replies", "Replies only"],
+      ["both", bothLabel || "Posts and replies"]
+    ];
+  }
+
+  function paintSites() {
+    siteList.replaceChildren();
+    SMS.SITES.forEach(function (site) {
+      var record = settings.sites[site.id];
+      var card = document.createElement("div");
+      card.className = "site-card";
+      var title = document.createElement("strong");
+      title.textContent = site.label;
+      var blurb = document.createElement("p");
+      blurb.className = "hint";
+      blurb.textContent = site.blurb;
+      var limit = document.createElement("p");
+      limit.className = "hint";
+      limit.textContent = site.limitNote;
+      var applyLabel = document.createElement("label");
+      applyLabel.className = "field";
+      var applyCaption = document.createElement("span");
+      applyCaption.textContent = "Apply when";
+      var apply = document.createElement("select");
+      applyOptions(site, site.applyBothLabel).forEach(function (pair) {
+        var option = document.createElement("option");
+        option.value = pair[0];
+        option.textContent = pair[1];
+        apply.append(option);
+      });
+      apply.value = record.applyWhen;
+      apply.addEventListener("change", function () {
+        if (apply.value !== "off") record.lastApplyWhen = apply.value;
+        record.applyWhen = apply.value;
+        settings.sites[site.id] = record;
+        saveNow();
+      });
+      applyLabel.append(applyCaption, apply);
+      var sigLabel = document.createElement("label");
+      sigLabel.className = "field";
+      var sigCaption = document.createElement("span");
+      sigCaption.textContent = "Signature for " + site.label;
+      var area = document.createElement("textarea");
+      area.rows = 3;
+      area.maxLength = SMS.SIGNATURE_MAX;
+      area.placeholder = "Leave blank to use the main signature";
+      area.value = record.signature;
+      area.disabled = settings.useSameSignature === true;
+      area.addEventListener("input", function () {
+        record.signature = area.value;
+        settings.sites[site.id] = record;
+        saveSoon();
+      });
+      sigLabel.append(sigCaption, area);
+      card.append(title, blurb, limit, applyLabel, sigLabel);
+      siteList.append(card);
+    });
+  }
+
+  function paintCustom() {
+    customList.replaceChildren();
+    customEmpty.classList.toggle("hidden", settings.customSites.length > 0);
+    settings.customSites.forEach(function (site) {
+      var block = document.createElement("div");
+      block.className = "custom-block";
+      var row = document.createElement("div");
+      row.className = "spread";
+      var name = document.createElement("strong");
+      name.textContent = site.label + " · " + site.host;
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost danger";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", function () { removeSite(site); });
+      row.append(name, remove);
+      var applyLabel = document.createElement("label");
+      applyLabel.className = "field";
+      var caption = document.createElement("span");
+      caption.textContent = "Apply when";
+      var apply = document.createElement("select");
+      [
+        ["inherit", "Use the extra-sites choice"],
+        ["off", "Off"],
+        ["posts", "Posts only"],
+        ["replies", "Replies only"],
+        ["both", "Posts, comments, and replies"]
+      ].forEach(function (pair) {
+        var option = document.createElement("option");
+        option.value = pair[0];
+        option.textContent = pair[1];
+        apply.append(option);
+      });
+      apply.value = site.applyWhen || "inherit";
+      apply.addEventListener("change", function () {
+        site.applyWhen = apply.value;
+        site.enabled = apply.value !== "off";
+        if (apply.value !== "off") site.lastApplyWhen = apply.value;
+        saveNow().then(syncScripts);
+      });
+      applyLabel.append(caption, apply);
+      var sigLabel = document.createElement("label");
+      sigLabel.className = "field";
+      var sigCaption = document.createElement("span");
+      sigCaption.textContent = "Signature for this site";
+      var area = document.createElement("textarea");
+      area.rows = 3;
+      area.maxLength = SMS.SIGNATURE_MAX;
+      area.placeholder = "Leave blank to use the main signature";
+      area.value = site.signature || "";
+      area.disabled = settings.useSameSignature === true;
+      area.addEventListener("input", function () {
+        site.signature = area.value;
+        saveSoon();
+      });
+      sigLabel.append(sigCaption, area);
+      var enter = document.createElement("label");
+      enter.className = "toggle";
+      var enterBox = document.createElement("input");
+      enterBox.type = "checkbox";
+      enterBox.checked = site.enterSubmits === true;
+      enterBox.addEventListener("change", function () {
+        site.enterSubmits = enterBox.checked;
+        saveNow();
+      });
+      var enterText = document.createElement("span");
+      enterText.textContent = "Enter submits on this site";
+      enter.append(enterBox, enterText);
+      block.append(row, applyLabel, sigLabel, enter);
+      customList.append(block);
+    });
+  }
+
+  function paint() {
+    rendering = true;
+    globalEnabled.checked = settings.globalEnabled !== false;
+    useSame.checked = settings.useSameSignature !== false;
+    if (document.activeElement !== signature) signature.value = settings.signature;
+    separator.value = settings.separator;
+    if (document.activeElement !== customSeparator) customSeparator.value = settings.customSeparator;
+    customSeparatorField.classList.toggle("hidden", settings.separator !== "custom");
+    manual.checked = settings.manualShortcutEnabled === true;
+    debugBox.checked = settings.debug === true;
+    var reply = document.querySelector('input[name="reply"][value="' + settings.replyPolicy + '"]');
+    if (reply) reply.checked = true;
+    var length = document.querySelector('input[name="length"][value="' + settings.lengthPolicy + '"]');
+    if (length) length.checked = true;
+    quotaNote.classList.toggle("hidden", settings.signaturesStoredLocally !== true);
+    if (settings.toggleShortcutFallback) toggleCapture.value = SMS.formatShortcut(settings.toggleShortcutFallback);
+    else if (document.activeElement !== toggleCapture) toggleCapture.value = "";
+    paintPreview();
+    paintSites();
+    paintCustom();
+    rendering = false;
+  }
+
+  async function saveNow() {
+    var typed = signature.value;
+    try {
+      settings = await SMS.saveSettings(settings);
+      if (typed.length > SMS.SIGNATURE_MAX) saveStatus.textContent = "Saved. The signature was shortened to 1,500 characters.";
+      else saveStatus.textContent = "Saved";
+      quotaNote.classList.toggle("hidden", settings.signaturesStoredLocally !== true);
+      try { SMS.api().runtime.sendMessage({ type: "refresh-badge" }); } catch (err) {}
+    } catch (err) {
+      saveStatus.textContent = "Could not save. Shorten the signature and try again.";
+    }
+  }
+
+  function saveSoon() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(function () { saveNow(); }, 250);
+  }
+
+  async function syncScripts() {
+    try {
+      await SMS.call(function (done) {
+        SMS.api().runtime.sendMessage({ type: "sync-custom-scripts" }, done);
+      });
+    } catch (err) {
+      addStatus.textContent = "The site is saved. Reload the extension if it does not run there yet.";
+    }
+  }
+
+  async function removeSite(site) {
+    try {
+      await SMS.call(function (done) {
+        SMS.api().permissions.remove({ origins: site.matchPatterns }, done);
+      });
+    } catch (err) {}
+    settings.customSites = settings.customSites.filter(function (item) { return item.id !== site.id; });
+    await saveNow();
+    await syncScripts();
+    paintCustom();
+  }
+
+  async function showCommands() {
+    try {
+      var commands = await SMS.call(function (done) { SMS.api().commands.getAll(done); });
+      var toggle = (commands || []).filter(function (item) { return item.name === "toggle-extension"; })[0];
+      var insert = (commands || []).filter(function (item) { return item.name === "insert-signature"; })[0];
+      var toggleKeys = toggle && toggle.shortcut ? toggle.shortcut : "not assigned";
+      toggleShortcut.textContent = "On/off shortcut: " + toggleKeys + ". Suggested default is Alt+Shift+O.";
+      var insertKeys = insert && insert.shortcut ? insert.shortcut : "Alt+Shift+S";
+      manualLabel.textContent = insertKeys + " inserts without posting";
+    } catch (err) {
+      toggleShortcut.textContent = "On/off shortcut: Alt+Shift+O until you change it in the browser’s shortcut settings.";
+    }
+  }
+
+  globalEnabled.addEventListener("change", function () {
+    if (rendering) return;
+    settings.globalEnabled = globalEnabled.checked;
+    saveNow();
+  });
+  useSame.addEventListener("change", function () {
+    if (rendering) return;
+    settings.useSameSignature = useSame.checked;
+    saveNow().then(paint);
+  });
+  signature.addEventListener("input", function () {
+    if (rendering) return;
+    settings.signature = signature.value;
+    paintPreview();
+    saveSoon();
+  });
+  separator.addEventListener("change", function () {
+    if (rendering) return;
+    settings.separator = separator.value;
+    customSeparatorField.classList.toggle("hidden", settings.separator !== "custom");
+    paintPreview();
+    saveNow();
+  });
+  customSeparator.addEventListener("input", function () {
+    if (rendering) return;
+    settings.customSeparator = customSeparator.value;
+    paintPreview();
+    saveSoon();
+  });
+  document.querySelectorAll('input[name="reply"]').forEach(function (node) {
+    node.addEventListener("change", function () {
+      if (rendering) return;
+      settings.replyPolicy = selected("reply");
+      saveNow();
+    });
+  });
+  document.querySelectorAll('input[name="length"]').forEach(function (node) {
+    node.addEventListener("change", function () {
+      if (rendering) return;
+      settings.lengthPolicy = selected("length");
+      saveNow();
+    });
+  });
+  manual.addEventListener("change", function () {
+    if (rendering) return;
+    settings.manualShortcutEnabled = manual.checked;
+    saveNow();
+  });
+  debugBox.addEventListener("change", function () {
+    if (rendering) return;
+    settings.debug = debugBox.checked;
+    saveNow();
+  });
+  document.querySelector("#select-all").addEventListener("click", function () {
+    SMS.SITES.forEach(function (site) {
+      settings.sites[site.id].applyWhen = "both";
+      settings.sites[site.id].lastApplyWhen = "both";
+    });
+    settings.customSites.forEach(function (site) {
+      site.applyWhen = "both";
+      site.lastApplyWhen = "both";
+      site.enabled = true;
+    });
+    paint();
+    saveNow().then(syncScripts);
+  });
+  document.querySelector("#select-none").addEventListener("click", function () {
+    SMS.SITES.forEach(function (site) {
+      if (settings.sites[site.id].applyWhen !== "off") settings.sites[site.id].lastApplyWhen = settings.sites[site.id].applyWhen;
+      settings.sites[site.id].applyWhen = "off";
+    });
+    settings.customSites.forEach(function (site) {
+      if (site.applyWhen !== "off") site.lastApplyWhen = site.applyWhen;
+      site.applyWhen = "off";
+      site.enabled = false;
+    });
+    paint();
+    saveNow().then(syncScripts);
+  });
+  document.querySelector("#add-site").addEventListener("click", function () {
+    var hostInput = document.querySelector("#custom-host");
+    var limitInput = document.querySelector("#custom-limit");
+    var enterInput = document.querySelector("#custom-enter");
+    var parsed = SMS.parseHost(hostInput.value);
+    if (parsed.error) {
+      addStatus.textContent = parsed.error;
+      return;
+    }
+    if (settings.customSites.some(function (site) { return site.host === parsed.host; })) {
+      addStatus.textContent = "That site is already on the list.";
+      return;
+    }
+    SMS.call(function (done) {
+      SMS.api().permissions.request({ origins: parsed.patterns }, done);
+    }).then(async function (granted) {
+      if (!granted) {
+        addStatus.textContent = "Permission was not granted, so the site was not added.";
+        return;
+      }
+      var limit = Number(limitInput.value);
+      settings.customSites.push({
+        id: SMS.customId(parsed.host),
+        label: parsed.host,
+        host: parsed.host,
+        matchPatterns: parsed.patterns,
+        enabled: true,
+        applyWhen: "inherit",
+        lastApplyWhen: "inherit",
+        signature: "",
+        replyPolicy: "inherit",
+        enterSubmits: enterInput.checked,
+        maxLength: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : null
+      });
+      hostInput.value = "";
+      limitInput.value = "";
+      enterInput.checked = false;
+      addStatus.textContent = "Added " + parsed.host + ". The signature runs there after you reload that tab.";
+      await saveNow();
+      await syncScripts();
+      paintCustom();
+    }).catch(function () {
+      addStatus.textContent = "The browser did not accept the permission request.";
+    });
+  });
+
+  toggleCapture.addEventListener("focus", function () { capturing = true; });
+  toggleCapture.addEventListener("blur", function () { capturing = false; });
+  toggleCapture.addEventListener("keydown", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      settings.toggleShortcutFallback = null;
+      toggleCapture.value = "";
+      saveNow();
+      return;
+    }
+    if (event.key === "Shift" || event.key === "Control" || event.key === "Alt" || event.key === "Meta") return;
+    var combo = SMS.normalizeShortcut({
+      alt: event.altKey,
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      meta: event.metaKey,
+      key: event.key
+    });
+    if (!combo) {
+      toggleCapture.value = "Include Alt, Shift, Ctrl, or Cmd";
+      return;
+    }
+    settings.toggleShortcutFallback = combo;
+    toggleCapture.value = SMS.formatShortcut(combo);
+    saveNow();
+  });
+
+  window.addEventListener("keydown", function (event) {
+    if (capturing || !settings.toggleShortcutFallback) return;
+    var target = event.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+    if (!SMS.shortcutMatches(event, settings.toggleShortcutFallback)) return;
+    event.preventDefault();
+    SMS.api().runtime.sendMessage({ type: "toggle-extension" });
+  });
+
+  async function load() {
+    try {
+      settings = await SMS.loadSettings();
+    } catch (err) {
+      settings = SMS.defaultSettings();
+      loadError.textContent = "Saved settings could not be read. You can still edit, and a later save will try again.";
+      loadError.classList.remove("hidden");
+    }
+    paint();
+    showCommands();
+    try {
+      SMS.api().storage.onChanged.addListener(function (changes, area) {
+        if (rendering) return;
+        if ((area === "sync" && changes[SMS.SETTINGS_KEY]) || (area === "local" && changes[SMS.LOCAL_SIGNATURES_KEY])) {
+          SMS.loadSettings().then(function (next) {
+            settings = next;
+            paint();
+          }).catch(function () {});
+        }
+      });
+    } catch (err) {}
+  }
+
+  load();
+})();

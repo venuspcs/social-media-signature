@@ -7,3 +7,11 @@ body { min-height: 100vh; }
 }
 .privacy { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .privacy p { margin: 0 0 8px; }
+.site-card {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.site-card:first-child { border-top: 0; }
+.site-card strong { display: block; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
+.custom-block { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }

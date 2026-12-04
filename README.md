@@ -1,6 +1,6 @@
 # Social Media Signature Tool
 
-A free browser extension that adds a short signature when you post, comment, or reply. You write the signature once. The extension adds it at the end when you send the post. Version 1.1.1.
+A free browser extension that adds a short signature when you post, comment, or reply. You write the signature once. The extension adds it at the end when you send the post. Version 1.2.0.
 
 It is free to use. Nothing is collected. Your signature stays in the browser.
 
@@ -29,17 +29,21 @@ It runs on these sites:
 - **X** (x.com and twitter.com) — posts and replies. Standard posts are about 280 characters, and links count as 23. Direct messages, chats, and Grok conversations are left alone. The extension never signs a DM or a chat message.
 - **Nextdoor** — posts and comments. Neighbor posts are about 8,192 characters.
 - **Pickax** — posts, replies, and article editors on pickax.com and pickax.app.
+- **Facebook** (facebook.com) — feed posts, group posts, page posts, comments, and replies, including comment boxes on photos, videos, and Reels when they use the normal comment editor. Messenger, `messenger.com`, chat bubbles, Marketplace messaging, and Stories compose are left alone. The extension does not ask for permission to Messenger.
+- **Truth Social** (truthsocial.com) — posts and replies. Direct messages and conversation compose boxes are left alone.
 
-Chats and direct messages are skipped. On any other website, nothing is added unless you add that site yourself in the options (see [Add a site](#add-a-site)).
+Threads is not supported. Chats and direct messages are skipped. On any other website, nothing is added unless you add that site yourself in the options (see [Add a site](#add-a-site)).
+
+The toolbar icon shows a badge, **ON** or **OFF**. That matches the master switch. The suggested on/off shortcut is **Alt+Shift+O**. You can change those keys in the browser’s extension shortcut settings. **Alt+Shift+S** still inserts the signature without posting, and it does nothing until you turn that shortcut on.
 
 ## Download
 
-Pick the zip that matches your browser. Both files are on the [v1.1.1 release](https://github.com/venuspcs/social-media-signature/releases/tag/v1.1.1).
+Pick the zip that matches your browser. Version 1.2.0 is packaged as `social-signature-chromium-1.2.0.zip` and `social-signature-firefox-1.2.0.zip`. The intended GitHub release tag is `v1.2.0`. That release is not published yet. Until it is, load the `chromium/` or `firefox/` folder from this repository, or the 1.2.0 zip attached to the pull request that introduces this version.
 
 | Browser | File |
 | --- | --- |
-| Chrome, Edge, Brave, Opera, Vivaldi | [social-signature-chromium-1.1.1.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.1.1/social-signature-chromium-1.1.1.zip) |
-| Firefox | [social-signature-firefox-1.1.1.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.1.1/social-signature-firefox-1.1.1.zip) |
+| Chrome, Edge, Brave, Opera, Vivaldi | social-signature-chromium-1.2.0.zip |
+| Firefox | social-signature-firefox-1.2.0.zip |
 
 Use the Chromium zip for every browser in the first row. Use the Firefox zip only in Firefox. The two packages are the same tool, with the small differences each browser requires.
 
@@ -51,7 +55,7 @@ A reliable place is your Documents folder, in a folder named `social-signature`.
 
 1. **Windows.** Find the downloaded zip. Right-click it and choose **Extract All**. When Windows asks where to put the files, choose `Documents\social-signature` (create that folder if it asks). When it finishes, open the folder and confirm you can see a file named `manifest.json`.
 2. **Mac.** Double-click the zip. The Mac creates a folder next to the zip. Move that folder into Documents and name it `social-signature` if you want it easy to find. Open it and confirm `manifest.json` is inside.
-3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.1.1.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
+3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.2.0.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
 
 The folder you will point the browser at is the one that contains `manifest.json` directly, along with `popup.html` and `content.js`. If you see only another zip or a single inner folder, open that inner folder until `manifest.json` is in front of you.
 
@@ -79,7 +83,7 @@ Then go to [Set it up](#set-it-up). Afterward, hard-refresh any social site tabs
 
 A listing on [addons.mozilla.org](https://addons.mozilla.org/) is being prepared. Until that is approved, Firefox can run a temporary copy. Firefox 140 or newer is required.
 
-1. Download [social-signature-firefox-1.1.1.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.1.1/social-signature-firefox-1.1.1.zip) and unzip it using the steps above. Remember which folder holds `manifest.json`.
+1. Download `social-signature-firefox-1.2.0.zip` and unzip it using the steps above. Remember which folder holds `manifest.json`. The `v1.2.0` GitHub release is the placeholder for that file and is not published yet.
 2. Paste `about:debugging#/runtime/this-firefox` into the address bar and press Enter.
 3. Click **Load Temporary Add-on**.
 4. Open the unzipped Firefox folder and select the file `manifest.json`.
@@ -93,7 +97,7 @@ Chrome settings and Firefox settings are separate. Signing in to Chrome does not
 
 Click the toolbar icon to open the small popup. That window is enough to turn the tool on, pick sites, and type a signature. Click **Options** in the popup for the full page, where every setting lives.
 
-Changes save on their own. The options page says **Saved** at the bottom when a change sticks. The signature can be up to 1,500 characters. If a save fails, shorten the signature and try again.
+Changes save on their own. The options page says **Saved** at the bottom when a change sticks. Each signature box can be up to 1,500 characters. If a save fails, shorten the signature and try again. If several long signatures do not fit in browser sync, they stay on this device only, and the options page says so. They are not cut off to make them fit.
 
 If you are signed in to the same Chrome profile on another computer, and Chrome sync is on, these settings copy to that computer. Edge, Brave, Opera, Vivaldi, and Firefox each keep their own copy. They do not share the Chrome copy.
 
@@ -101,36 +105,35 @@ If you are signed in to the same Chrome profile on another computer, and Chrome 
 
 The popup has three controls:
 
-- **Extension on.** The master switch. While it is checked, checked sites below get the signature when you send. While it is unchecked, nothing is added anywhere.
-- **Sites.** A checkbox for X, Nextdoor, and Pickax, plus any extra sites you add later. Only checked sites are signed. Unchecked sites post exactly what you type. The line under the title tells you about the tab you opened the popup from: active on this site, turned off, or not a selected site.
-- **Signature.** The text added at the end. The box starts empty. Until you write something, a note says the signature will be appended the next time you post on a checked site.
+- **Extension on.** The master switch. While it is checked, sites that are not set to Off get the signature when you send. While it is unchecked, nothing is added anywhere. The toolbar badge switches between ON and OFF with it. Alt+Shift+O does the same thing, and you can rebind that shortcut in the browser.
+- **Sites.** A checkbox for X, Nextdoor, Pickax, Facebook, and Truth Social, plus any extra sites you add later. A check means that site is not Off. Unchecking sets it to Off. Checking it again restores the last choice (posts and replies, unless you had picked something narrower). A short line under the name says Posts only, Replies only, or Posts and replies. The line under the title tells you about the tab you opened the popup from.
+- **Signature.** The text added at the end. While “Use same signature for all” is on, this box is the signature for every site. While it is off and the current tab is a known site, the box is labeled for that site. A blank per-site box still uses the main signature from the options page.
 
 ### Extension on
 
-On the options page this is the same master switch. The hint under it says checked sites are the only places a signature is added. Turn this off when you want a break without uninstalling.
+On the options page this is the same master switch. Next to it, the page shows the on/off shortcut the browser currently has assigned, and how to change it. There is also a backup key field. Click it and press a combination that includes Alt, Shift, Ctrl, or Cmd. That backup works on the sites this extension already runs on, and on the options page. It does not reach unrelated websites. The browser shortcut is the one that works everywhere. The badge reads ON or OFF.
+
+People who already had a signature in version 1.1.x keep that text. Facebook and Truth Social start **off** after the update, so an older Facebook setting does not start signing posts on its own. Turn a site on from its Apply when menu when you want it.
+
+### Use same signature for all
+
+This is on after an upgrade when you did not already have a different signature for one site. While it is on, the per-site signature boxes are greyed out and every site uses the main signature. Turn it off to type a different signature on a site card. Leave a site’s box blank to keep using the main signature there.
 
 ### Sites
 
-Each built-in row shows the site name, a one-line description, and a note about length:
+Each built-in row shows the site name, a one-line description, a note about length, an **Apply when** menu, and a signature box:
 
 - **X** — posts and replies on x.com and twitter.com. Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn.
-- **Nextdoor** — posts and comments on nextdoor.com. Neighbor posts are limited to about 8,192 characters.
-- **Pickax** — posts, replies, and article editors on pickax.com. The options page notes that no character cap is enforced for Pickax yet. An inline reply box on Pickax is treated as about 1,000 characters.
+- **Nextdoor** — posts and comments on nextdoor.com. Neighbor posts are limited to about 8,192 characters. Comments count as replies.
+- **Pickax** — posts, replies, and article editors on pickax.com. No character cap is enforced for most Pickax editors. An inline reply box is treated as about 1,000 characters.
+- **Facebook** — posts, comments, and replies on facebook.com. Posts are about 63,206 characters. Comments are about 8,000. Messenger and other chats are not signed. This row starts at Off.
+- **Truth Social** — posts and replies on truthsocial.com. Direct messages are not signed. No character cap is assumed unless the composer shows one. Enter is treated as a new line, and Ctrl or Cmd+Enter counts as submit, until that is confirmed on the live site. This row starts at Off.
 
-**Select all** checks every site, including extra sites. **Clear all** unchecks every site.
+**Apply when** is one of Off, Posts only, Replies only, or Posts and replies. On Facebook and Nextdoor the last choice reads “Posts, comments, and replies.” Comments are treated as replies.
 
-Uncheck a site to post there with your text only.
+**Select all** sets every site, including extra sites, to posts and replies. **Clear all** turns every site off.
 
-### Override for this site
-
-Each site row has a twist-down labeled **Override for this site**. Open it when one site should differ from the rest.
-
-- The text box is that site’s own signature. The placeholder says **Leave blank to use the main signature**. Leave it blank to keep using the main signature. Type here only when this site should get different words.
-- The menu under the box chooses which posts on this site get a signature:
-  - **Use the global posts / replies choice** — follow the [Which posts](#which-posts) setting. This is the starting choice.
-  - **Posts, comments, and replies**
-  - **Skip replies and comments**
-  - **Replies and comments only**
+The signature box on a row is used only when “Use same signature for all” is off. The placeholder says **Leave blank to use the main signature**.
 
 ### Signature
 
@@ -145,19 +148,17 @@ Each site row has a twist-down labeled **Override for this site**. Open it when 
 
 **Preview** shows a sample (“Your post” plus your signature) so you can see the separator before you post.
 
-### Which posts
+### Extra sites
 
-This applies to every site that is still set to **Use the global posts / replies choice**.
+The posts / replies choice on the options page applies only to extra sites whose own Apply when menu says **Use the extra-sites choice**. It does not override X, Nextdoor, Pickax, Facebook, or Truth Social.
 
 - **Posts, comments, and replies** — sign all of them. This is the starting choice.
-- **Skip replies and comments** — sign new posts only.
+- **Posts only** — sign new posts only.
 - **Replies and comments only** — leave new posts alone and sign replies and comments.
-
-A site’s own override, above, wins over this choice for that site.
 
 ### Length
 
-When the finished post would pass a site’s character limit, this setting decides what happens. X uses 280 characters, and each link counts as 23. Nextdoor uses about 8,192. A Pickax inline reply uses about 1,000. Other Pickax editors are not capped by the extension. An extra site uses the character limit you type when you add it, or no limit if you leave that blank.
+When the finished post would pass a site’s character limit, this setting decides what happens. X uses 280 characters, and each link counts as 23. Nextdoor uses about 8,192. A Pickax inline reply uses about 1,000. Other Pickax editors are not capped by the extension. Facebook posts use about 63,206 characters, and Facebook comments about 8,000. Truth Social is not capped unless the composer itself shows a limit. An extra site uses the character limit you type when you add it, or no limit if you leave that blank.
 
 - **Add it, and warn if the post looks too long** — the signature is still added. A small note appears at the bottom-right of the page. On X the note says a standard account may refuse the post and a Premium account can ignore the warning. This is the starting choice, so Premium posts are not blocked.
 - **Trim the signature so the post fits** — the end of the signature is shortened until the post fits. If even a short piece will not fit, the signature is skipped. A note says the signature was trimmed or skipped.
@@ -167,11 +168,13 @@ The note is on the page only. The text of your post is not saved.
 
 ### Manual shortcut
 
-**Alt+Shift+S inserts without posting.** This is off to start with. While it is off, the shortcut does nothing.
+**Alt+Shift+S inserts without posting.** This is off to start with. While it is off, the shortcut does nothing. The options page shows the keys the browser currently reports for it.
 
 Turn it on when you want to drop the signature into the box yourself and send later. The extension does not press Post for you.
 
-To use different keys, open your browser’s extension shortcut settings (in Chrome that page is `chrome://extensions/shortcuts`) and change **Insert the signature without posting**.
+**Alt+Shift+O** turns the whole extension on or off. That one is always active. It flips the same master switch as the popup and updates the ON/OFF badge.
+
+To use different keys, open your browser’s extension shortcut settings and change the command. Chrome: `chrome://extensions/shortcuts`. Edge: `edge://extensions/shortcuts`. Brave: `brave://extensions/shortcuts`. Opera: `opera://extensions/shortcuts`. Vivaldi: `vivaldi://extensions/shortcuts`. Firefox: open `about:addons`, click the gear, then **Manage Extension Shortcuts**. The options page prints those paths because it cannot open them for you.
 
 ### Debug log
 
@@ -181,14 +184,14 @@ When it is on, the page console shows which part of the tool matched, the writin
 
 ### Add a site
 
-Use this when you want the same signature on a site that is not X, Nextdoor, or Pickax. The browser asks permission for that domain only. After you allow it, the extension watches that site’s post, reply, and comment buttons.
+Use this when you want the same signature on a site that is not X, Nextdoor, Pickax, Facebook, or Truth Social. The browser asks permission for that domain only. After you allow it, the extension watches that site’s post, reply, and comment buttons. Messenger, Threads, and Instagram cannot be added.
 
-1. **Domain.** Type a plain domain such as `example.com`. Leave off `https://`, wildcards, and paths. If the domain is already in the built-in list, use that site’s checkbox instead.
+1. **Domain.** Type a plain domain such as `example.com`. Leave off `https://`, wildcards, and paths. If the domain is already in the built-in list, use that site’s Apply when menu instead.
 2. **Character limit (optional).** Type a number if that site has a limit you want the [Length](#length) rules to honor. Leave it blank for no limit.
 3. **Enter submits on this site.** Leave this unchecked when the Enter key starts a new line, which is the usual case. Check it only when Enter sends the post on that site. Ctrl+Enter (Cmd+Enter on a Mac) always counts as submit.
 4. Click **Add site** and accept the browser’s permission prompt. The page confirms the site was added and asks you to reload that tab.
 
-Each extra site appears in the list with its own checkbox and a **Remove** button. Uncheck it to stop signing there without deleting it. **Remove** drops it and the browser permission for that domain. Extra sites also show up in the popup. You can add up to 20.
+Each extra site appears with an Apply when menu, its own signature box, and a **Remove** button. Set Apply when to Off to stop signing there without deleting it. **Remove** drops it and the browser permission for that domain. Extra sites also show up in the popup. You can add up to 20.
 
 If you dismiss the permission prompt, the site is not added.
 
@@ -200,7 +203,7 @@ Reload the tab for that site after adding it. A hard refresh is the sure way (se
 2. Open the site and write a post, comment, or reply the way you already do.
 3. Click **Post**, **Reply**, **Comment**, or whatever that site calls its send button. The signature is added as the post goes out.
 
-On X, Enter usually makes a new line, and the site’s own post shortcut (often Ctrl+Enter or Cmd+Enter) sends. The extension follows that send action. Direct messages and chat boxes are skipped, including Grok.
+On X, Enter usually makes a new line, and the site’s own post shortcut (often Ctrl+Enter or Cmd+Enter) sends. The extension follows that send action. Direct messages and chat boxes are skipped, including Grok. Facebook comments send with Enter. A Facebook post uses Enter as a new line. Messenger, Facebook chat, and Truth Social direct messages are skipped. If the editor does not actually contain the signed text, the post is stopped and the original wording is put back.
 
 If the text already ends with your signature, it is not added a second time.
 
@@ -228,7 +231,7 @@ Work down this list.
 1. Hard-refresh the tab (**Ctrl+Shift+R**, or **Cmd+Shift+R** on a Mac). Do this after every install or update.
 2. Open the popup. **Extension on** has to be checked, and the site you are using has to be checked. If the line at the top says the site is turned off or is not a selected site, check that site or add it under **Add a site**.
 3. Confirm the signature box is not empty. An empty signature is skipped.
-4. On X, make sure you are writing a post or a public reply. A DM, a chat, or a Grok conversation is skipped on purpose.
+4. On X, make sure you are writing a post or a public reply. A DM, a chat, or a Grok conversation is skipped on purpose. The same is true of Messenger, Facebook chat, Marketplace messaging, and Truth Social direct messages. Facebook and Truth Social start off after an upgrade. Set Apply when to something other than Off.
 5. Open the extensions page, click **Details** on **Social Media Signature Tool**, and look at **Site access**. It should include the site you are on (On specific sites). If it is set to On click, the tool waits until you click the toolbar icon, and posts you send without that click go out unsigned. Set access back to the specific sites.
 6. If the post would pass the character limit and **Length** is set to **Skip the signature if the post would be too long**, the extension leaves the post as you typed it and shows a note at the bottom-right.
 
@@ -269,7 +272,7 @@ Removing the extension clears it from the browser. If browser sync had copied th
 
 ## Privacy
 
-Nothing is collected. The extension does not run a server, does not include analytics, and does not send your posts or your signature anywhere. Your signature, separator, site checkboxes, per-site overrides, and the manual-shortcut switch stay in the browser’s sync storage, on your device. If you are signed in to the browser and sync is on, the browser vendor may copy those settings to your other devices. See [PRIVACY.md](PRIVACY.md).
+Nothing is collected. The extension does not run a server, does not include analytics, and does not send your posts or your signature anywhere. Your signature, separator, per-site choices, and the manual-shortcut switch stay in the browser’s sync storage when they fit. If the signature text is too large for one sync item, that text is kept in local storage on this device instead. If you are signed in to the browser and sync is on, the browser vendor may copy the settings that still fit to your other devices. See [PRIVACY.md](PRIVACY.md).
 
 On a site you have turned on, the extension reads the text already in the writing box at the moment you send. It does this to add the signature, to skip the add when the signature is already at the end, and to respect the length rule. That text is not saved and not sent anywhere.
 

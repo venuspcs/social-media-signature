@@ -72,6 +72,11 @@ textarea, input[type="text"], input[type="number"], select {
   resize: vertical;
 }
 
+textarea:disabled, input:disabled, select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 textarea { min-height: 96px; line-height: 1.45; }
 
 .row { display: flex; gap: 8px; align-items: center; }
