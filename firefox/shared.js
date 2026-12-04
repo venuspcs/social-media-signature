@@ -3,7 +3,7 @@
    Classic script: content pages, options, popup, and importScripts() in the
    Chromium service worker all see globalThis.SMS. */
 (function (root) {
-  var VERSION = "1.2.0";
+  var VERSION = "1.2.1";
   var SETTINGS_KEY = "settings";
   var LOCAL_SIGNATURES_KEY = "sms-signatures";
   var SIGNATURE_MAX = 1500;
@@ -53,6 +53,15 @@
       applyBothLabel: "Posts, comments, and replies"
     },
     {
+      id: "threads",
+      label: "Threads",
+      blurb: "Posts and replies on threads.net and threads.com. Direct messages are skipped.",
+      hosts: ["threads.net", "threads.com"],
+      matches: ["*://threads.net/*", "*://*.threads.net/*", "*://threads.com/*", "*://*.threads.com/*"],
+      limitNote: "Posts are limited to 500 characters.",
+      applyBothLabel: "Posts and replies"
+    },
+    {
       id: "truthsocial",
       label: "Truth Social",
       blurb: "Posts and replies on truthsocial.com. Direct messages are skipped.",
@@ -63,7 +72,7 @@
     }
   ];
 
-  var BLOCKED_HOSTS = ["messenger.com", "threads.net", "threads.com", "instagram.com", "fb.com"];
+  var BLOCKED_HOSTS = ["messenger.com", "instagram.com", "fb.com"];
 
   function api() {
     var scope = root;
@@ -288,7 +297,8 @@
     for (var i = 0; i < SITES.length; i += 1) {
       var id = SITES[i].id;
       var rawSites = raw.sites && typeof raw.sites === "object" ? raw.sites : {};
-      sites[id] = migrateBuiltin(id, rawSites[id], globalReply, alreadyV2);
+      var rawSite = id === "threads" && !alreadyV2 ? undefined : rawSites[id];
+      sites[id] = migrateBuiltin(id, rawSite, globalReply, alreadyV2);
     }
     var seen = {};
     var customSites = [];
@@ -487,6 +497,29 @@
     return got.endsWith(ins) && got.indexOf(orig) >= 0;
   }
 
+  function squash(value) {
+    return String(value || "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ").replace(/\s+/g, "");
+  }
+
+  /* Judge what the editor holds after an insertion, ignoring every kind of
+     whitespace and invisible characters, because rich editors re-render the
+     same words with different line structure.
+       match      the original text plus the signature, nothing else
+       unchanged  exactly the original text (the insertion did nothing)
+       preserved  the original text is still there, but extra or odd content
+       lost       some of the original text is gone */
+  function judgeInsertion(actual, original, insertion, signature) {
+    if (textMatchesPlan(actual, original, insertion)) return "match";
+    var got = squash(actual);
+    var orig = squash(original);
+    var sig = squash(signature || insertion);
+    if (got === orig) return "unchanged";
+    if (sig && got === orig + sig) return "match";
+    if (!orig) return "lost";
+    if (got.indexOf(orig) >= 0) return "preserved";
+    return "lost";
+  }
+
   function collectSignatures(settings) {
     var bag = { signature: settings.signature || "", sites: {}, custom: {} };
     var sites = settings.sites || {};
@@ -575,6 +608,20 @@
     return settings;
   }
 
+  /* True only when the stored settings are older than version 2 or lack a
+     built-in site. The service worker uses this so that waking up does not
+     rewrite settings the user may be editing at that moment. */
+  async function needsMigration() {
+    var data = await storageGet("sync", SETTINGS_KEY);
+    var raw = data ? data[SETTINGS_KEY] : null;
+    if (!raw || typeof raw !== "object") return false;
+    if (Number(raw.version) < 2) return true;
+    for (var i = 0; i < SITES.length; i += 1) {
+      if (!raw.sites || !raw.sites[SITES[i].id]) return true;
+    }
+    return false;
+  }
+
   async function saveSettings(settings) {
     var part = partitionForStorage(settings);
     if (!part.storedLocally) {
@@ -647,7 +694,7 @@
         return { error: "That does not look like a domain." };
       }
     }
-    if (blockedHost(text)) return { error: "Messenger, Threads, and Instagram are not signed by this extension." };
+    if (blockedHost(text)) return { error: "Messenger and Instagram are not signed by this extension." };
     if (findBuiltin(text)) return { error: "That site is already in the built-in list. Use its Apply when menu." };
     return { host: text, patterns: ["*://" + text + "/*", "*://*." + text + "/*"] };
   }
@@ -682,9 +729,11 @@
     planInsertion: planInsertion,
     countLength: countLength,
     textMatchesPlan: textMatchesPlan,
+    judgeInsertion: judgeInsertion,
     partitionForStorage: partitionForStorage,
     loadSettings: loadSettings,
     saveSettings: saveSettings,
+    needsMigration: needsMigration,
     normalizeShortcut: normalizeShortcut,
     shortcutMatches: shortcutMatches,
     formatShortcut: formatShortcut,

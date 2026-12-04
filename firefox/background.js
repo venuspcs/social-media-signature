@@ -63,7 +63,7 @@ if (!globalThis.SMS) {
     var settings = SMS.defaultSettings();
     try {
       settings = await SMS.loadSettings();
-      settings = await SMS.saveSettings(settings);
+      if (await SMS.needsMigration()) settings = await SMS.saveSettings(settings);
     } catch (err) {
       console.error("[Social Media Signature] Could not migrate settings.", err);
     }
