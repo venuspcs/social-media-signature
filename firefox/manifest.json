@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Social Media Signature Tool",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Appends your signature when you post, comment, or reply on the social sites you select.",
   "permissions": [
     "storage",
@@ -18,7 +18,11 @@
     "*://pickax.com/*",
     "*://*.pickax.com/*",
     "*://pickax.app/*",
-    "*://*.pickax.app/*"
+    "*://*.pickax.app/*",
+    "*://facebook.com/*",
+    "*://*.facebook.com/*",
+    "*://truthsocial.com/*",
+    "*://*.truthsocial.com/*"
   ],
   "optional_host_permissions": [
     "*://*/*"
@@ -48,6 +52,13 @@
         "mac": "Alt+Shift+S"
       },
       "description": "Insert the signature without posting. Does nothing until enabled in options."
+    },
+    "toggle-extension": {
+      "suggested_key": {
+        "default": "Alt+Shift+O",
+        "mac": "Alt+Shift+O"
+      },
+      "description": "Turn Social Media Signature on or off"
     }
   },
   "content_scripts": [
@@ -62,9 +73,14 @@
         "*://pickax.com/*",
         "*://*.pickax.com/*",
         "*://pickax.app/*",
-        "*://*.pickax.app/*"
+        "*://*.pickax.app/*",
+        "*://facebook.com/*",
+        "*://*.facebook.com/*",
+        "*://truthsocial.com/*",
+        "*://*.truthsocial.com/*"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "run_at": "document_start",
@@ -74,6 +90,7 @@
   ],
   "background": {
     "scripts": [
+      "shared.js",
       "background.js"
     ]
   },
