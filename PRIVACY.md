@@ -21,7 +21,7 @@ Chats and direct messages are not signed. That includes X direct messages, X cha
 
 ## Permissions
 
-- **Host access** for X, Nextdoor, Pickax, Facebook, and Truth Social lets the content script run on those sites. Messenger (`messenger.com`) is not included. Threads and Instagram are not included.
+- **Host access** for X, Nextdoor, Pickax, Facebook, Threads, and Truth Social lets the content script run on those sites. Messenger (`messenger.com`) is not included. Instagram is not included.
 - **Optional host access** is requested only after you add another domain, and only for that domain.
 - **Storage** saves the settings above.
 - **Scripting** registers the content script for domains you add.
