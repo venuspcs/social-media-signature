@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Social Media Signature Tool",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "description": "Appends your signature when you post, comment, or reply on the social sites you select.",
   "permissions": [
     "storage",
@@ -21,6 +21,10 @@
     "*://*.pickax.app/*",
     "*://facebook.com/*",
     "*://*.facebook.com/*",
+    "*://threads.net/*",
+    "*://*.threads.net/*",
+    "*://threads.com/*",
+    "*://*.threads.com/*",
     "*://truthsocial.com/*",
     "*://*.truthsocial.com/*"
   ],
@@ -76,6 +80,10 @@
         "*://*.pickax.app/*",
         "*://facebook.com/*",
         "*://*.facebook.com/*",
+        "*://threads.net/*",
+        "*://*.threads.net/*",
+        "*://threads.com/*",
+        "*://*.threads.com/*",
         "*://truthsocial.com/*",
         "*://*.truthsocial.com/*"
       ],
