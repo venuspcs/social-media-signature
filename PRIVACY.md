@@ -17,11 +17,11 @@ On a site you have turned on, the content script reads the text already in the c
 
 That text is not written to extension storage, not logged, and not sent anywhere. The optional debug log records which adapter, composer hook, and button hook matched, and whether verification passed. It does not record the post or the signature.
 
-Chats and direct messages are not signed. That includes X direct messages, X chats, and Grok conversations; Facebook Messenger, chat bubbles, and Marketplace messaging; and Truth Social direct messages.
+Chats and direct messages are not signed. That includes X direct messages, X chats, and Grok conversations; Facebook Messenger, chat bubbles, and Marketplace messaging; Threads direct messages; and Truth Social direct messages.
 
 ## Permissions
 
-- **Host access** for X, Nextdoor, Pickax, Facebook, Threads, and Truth Social lets the content script run on those sites. Messenger (`messenger.com`) is not included. Instagram is not included.
+- **Host access** for X, Facebook, Threads, Truth Social, Nextdoor, and Pickax lets the content script run on those sites. Messenger (`messenger.com`) is not included. Instagram is not included.
 - **Optional host access** is requested only after you add another domain, and only for that domain.
 - **Storage** saves the settings above.
 - **Scripting** registers the content script for domains you add.

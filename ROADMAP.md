@@ -31,4 +31,4 @@ Implemented, pending Richard’s live test on logged-in Facebook and Truth Socia
 
 ## Later
 
-Nothing is committed for 1.3. A store listing waits until Richard signs off on 1.2.0.
+1.2.2 is the current public release. Nothing is committed for 1.3. A store listing waits until Richard signs off on 1.2.2.
