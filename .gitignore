@@ -1,3 +1,5 @@
 .DS_Store
 Thumbs.db
 *.xpi
+node_modules/
+tests/e2e/dist/
