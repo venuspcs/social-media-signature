@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "@lexical/history": "^0.17.1",
+    "@lexical/rich-text": "^0.17.1",
+    "@lexical/utils": "^0.17.1",
+    "draft-js": "^0.11.7",
+    "esbuild": "^0.28.2",
+    "lexical": "^0.17.1",
+    "puppeteer-core": "^23.11.1",
+    "react": "^16.14.0",
+    "react-dom": "^16.14.0"
+  }
+}
