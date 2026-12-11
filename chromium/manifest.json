@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Social Media Signature Tool",
-  "version": "1.2.2",
-  "description": "Appends your signature when you post, comment, or reply on the social sites you select.",
+  "version": "1.3.1",
+  "description": "Appends your signature when you comment or reply on the social sites you select.",
   "permissions": [
     "storage",
     "scripting",
@@ -26,7 +26,15 @@
     "*://threads.com/*",
     "*://*.threads.com/*",
     "*://truthsocial.com/*",
-    "*://*.truthsocial.com/*"
+    "*://*.truthsocial.com/*",
+    "*://instagram.com/*",
+    "*://*.instagram.com/*",
+    "*://tiktok.com/*",
+    "*://*.tiktok.com/*",
+    "*://youtube.com/*",
+    "*://*.youtube.com/*",
+    "*://linkedin.com/*",
+    "*://*.linkedin.com/*"
   ],
   "optional_host_permissions": [
     "*://*/*"
@@ -85,7 +93,15 @@
         "*://threads.com/*",
         "*://*.threads.com/*",
         "*://truthsocial.com/*",
-        "*://*.truthsocial.com/*"
+        "*://*.truthsocial.com/*",
+        "*://instagram.com/*",
+        "*://*.instagram.com/*",
+        "*://tiktok.com/*",
+        "*://*.tiktok.com/*",
+        "*://youtube.com/*",
+        "*://*.youtube.com/*",
+        "*://linkedin.com/*",
+        "*://*.linkedin.com/*"
       ],
       "js": [
         "shared.js",

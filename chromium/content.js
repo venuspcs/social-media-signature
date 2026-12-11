@@ -11,6 +11,10 @@ var __smsSkip = function (event) {
     if (/(^|\.)threads\.(net|com)$/.test(host) && /^\/(messages|direct|inbox)(\/|$)/i.test(path)) return true;
     if (/(^|\.)facebook\.com$/.test(host) && /^\/(messages|marketplace\/inbox|marketplace\/messages)(\/|$)/i.test(path)) return true;
     if (/(^|\.)truthsocial\.com$/.test(host) && /^\/(conversations|messages|directs?|direct_messages|chats?)(\/|$)/i.test(path)) return true;
+    if (/(^|\.)instagram\.com$/.test(host) && /^\/direct(\/|$)/i.test(path)) return true;
+    if (/(^|\.)tiktok\.com$/.test(host) && /^\/(messages)(\/|$)/i.test(path)) return true;
+    if (/(^|\.)youtube\.com$/.test(host) && /^\/(live|gaming|channel\/[^/]+\/live)(\/|$)/i.test(path)) return true;
+    if (/(^|\.)linkedin\.com$/.test(host) && /^\/(messaging)(\/|$)/i.test(path)) return true;
     var nodes = [];
     if (event && event.target && event.target.closest) nodes.push(event.target);
     if (document.activeElement && document.activeElement.closest) nodes.push(document.activeElement);
@@ -215,9 +219,23 @@ var __smsSkip = function (event) {
     return SUBMIT_PHRASE.test(cleanLabel(name));
   }
 
+  function isUsableTextarea(element) {
+    if (!(element instanceof HTMLTextAreaElement)) return false;
+    if (element.disabled || element.readOnly) return false;
+    if (element.getAttribute("aria-hidden") === "true") return false;
+    if (element.getAttribute("tabindex") === "-1") return false;
+    try {
+      var style = element.ownerDocument.defaultView.getComputedStyle(element);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+    } catch (err) {
+      return false;
+    }
+    return true;
+  }
+
   function editable(element) {
     if (!(element instanceof HTMLElement) || (element.closest && element.closest("[data-sms-skip]"))) return null;
-    if (element instanceof HTMLTextAreaElement) return element.disabled || element.readOnly ? null : element;
+    if (element instanceof HTMLTextAreaElement) return isUsableTextarea(element) ? element : null;
     if (element instanceof HTMLInputElement) return null;
     var box = element.closest && element.closest("[contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']");
     if (box && !(box.closest && box.closest("[data-sms-skip]"))) return box;
@@ -239,10 +257,15 @@ var __smsSkip = function (event) {
     if (root instanceof HTMLTextAreaElement || root.isContentEditable) found.push(root);
     root.querySelectorAll("textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']").forEach(function (node) {
       if (node instanceof HTMLTextAreaElement) {
-        if (!node.disabled && !node.readOnly) found.push(node);
+        if (isUsableTextarea(node)) found.push(node);
       } else if (node.isContentEditable) found.push(node);
     });
     return found;
+  }
+
+  function shadowHost(node) {
+    var root = node && node.getRootNode ? node.getRootNode() : null;
+    return root && root.host ? root.host : null;
   }
 
   function nearestComposer(button, test, focus) {
@@ -260,7 +283,7 @@ var __smsSkip = function (event) {
         }
       }
       if (cursor === button.ownerDocument.body) break;
-      cursor = cursor.parentElement;
+      cursor = cursor.parentElement || shadowHost(cursor);
     }
     if (fallback) return fallback;
     if (focused && test(focused) && near(button, focused)) return focused;
@@ -381,6 +404,48 @@ var __smsSkip = function (event) {
     return lines.join("\n");
   }
 
+  function isBlockNode(node) {
+    return node.nodeType === 1 && /^(P|DIV|LI)$/.test(node.tagName);
+  }
+
+  function hasLooseText(element) {
+    for (var i = 0; i < element.childNodes.length; i += 1) {
+      var node = element.childNodes[i];
+      if (isBlockNode(node)) continue;
+      if (node.nodeType === 3 && String(node.nodeValue || "").replace(/[\u200b-\u200d\ufeff]/g, "").trim()) return true;
+      if (node.nodeType === 1 && node.tagName !== "BR" && !isDecorator(node) && String(node.textContent || "").trim()) return true;
+    }
+    return false;
+  }
+
+  // Plain contenteditable boxes (YouTube, some comment widgets) keep the first
+  // line as a bare text node and later lines as divs. Read both kinds in order.
+  function readMixedBlocks(element) {
+    var lines = [];
+    var run = null;
+    function flush() {
+      if (run !== null) lines.push(run);
+      run = null;
+    }
+    for (var i = 0; i < element.childNodes.length; i += 1) {
+      var node = element.childNodes[i];
+      if (isBlockNode(node)) {
+        flush();
+        if (isDecorator(node)) continue;
+        lines.push(String(node.innerText || node.textContent || "").replace(/\u00a0/g, " ").replace(/\n/g, ""));
+      } else if (node.nodeType === 3) {
+        run = (run || "") + String(node.nodeValue || "").replace(/\u00a0/g, " ");
+      } else if (node.nodeType === 1 && node.tagName === "BR") {
+        if (run === null) run = "";
+        flush();
+      } else if (node.nodeType === 1 && !isDecorator(node)) {
+        run = (run || "") + String(node.textContent || "").replace(/\u00a0/g, " ");
+      }
+    }
+    flush();
+    return lines.join("\n");
+  }
+
   function readComposerText(element) {
     if (!element) return "";
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) return element.value || "";
@@ -389,6 +454,7 @@ var __smsSkip = function (event) {
     var draft = readDraft(element);
     if (draft != null) return stripPlaceholder(element, draft);
     var blocks = element.querySelectorAll ? element.querySelectorAll(":scope > p, :scope > div, :scope > li") : [];
+    if (blocks.length && hasLooseText(element)) return stripPlaceholder(element, readMixedBlocks(element));
     if (blocks.length) {
       var lines = [];
       blocks.forEach(function (block) {
@@ -510,13 +576,35 @@ var __smsSkip = function (event) {
     return dispatchInput(element, "insertLineBreak", null);
   }
 
+  function caretCollapsedAtEnd(element) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      element.focus();
+      try {
+        var start = element.selectionStart;
+        var end = element.selectionEnd;
+        return start != null && start === end && start === element.value.length;
+      } catch (err) {
+        return false;
+      }
+    }
+    if (!placeCaretAtEnd(element)) return false;
+    var view = element.ownerDocument.defaultView || window;
+    var selection = view.getSelection && view.getSelection();
+    if (!selection || !selection.isCollapsed || selection.rangeCount === 0) return false;
+    var anchor = selection.anchorNode;
+    return !!(anchor && (anchor === element || element.contains(anchor)));
+  }
+
+  var FAIL_SAFE_TOAST = "The signature could not be added safely. Your text was not changed.";
+
   function insertRichText(element, text) {
-    placeCaretAtEnd(element);
+    if (!caretCollapsedAtEnd(element)) return false;
     var parts = String(text || "").split("\n");
     for (var i = 0; i < parts.length; i += 1) {
       if (i > 0) insertBreak(element);
       if (parts[i]) insertTextChunk(element, parts[i]);
     }
+    return true;
   }
 
   function setNativeValue(element, value) {
@@ -545,6 +633,7 @@ var __smsSkip = function (event) {
   }
 
   function plainTextPaste(element, text) {
+    if (!caretCollapsedAtEnd(element)) return false;
     var data = new DataTransfer();
     data.setData("text/plain", text);
     var paste;
@@ -559,6 +648,13 @@ var __smsSkip = function (event) {
     return !element.dispatchEvent(paste);
   }
 
+  function originalTextIntact(actual, original) {
+    var got = squashText(actual);
+    var orig = squashText(original);
+    if (!orig) return true;
+    return got.indexOf(orig) >= 0;
+  }
+
   function editorKind(element) {
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) return "field";
     var hasLexical = element.getAttribute && (element.getAttribute("data-lexical-editor") === "true" || element.querySelector("[data-lexical-text='true']"));
@@ -568,25 +664,23 @@ var __smsSkip = function (event) {
     return "other";
   }
 
-  /* Draft.js (X) takes a plain-text paste reliably and mishandles a native
-     paragraph break, so paste goes first there. Lexical (Facebook, Threads,
-     Truth) drops a plain paragraph break, so its lines are typed one at a
-     time with every break checked, and a plain-text paste is the fallback.
-     Other editors take typed text first and the paste second. */
+  /* X, TikTok (Draft.js) and Facebook (Lexical) are never given a native
+     execCommand line break: in a real browser that call replaces the user's
+     text in these editors. Their lines are typed with insertText, and each
+     break is a synthetic Shift+Enter key press, which both editors handle
+     themselves. A plain-text paste at a collapsed end caret is the only
+     fallback. */
   function strategyOrder(element) {
     var kind = editorKind(element);
-    if (kind === "draft") return ["paste", "type"];
+    if (kind === "draft") return ["paste", "lines"];
     if (kind === "lexical") return ["lines", "paste"];
     return ["type", "paste"];
   }
 
   function runSyncStrategy(name, element, text) {
-    if (name === "paste") {
-      placeCaretAtEnd(element);
-      plainTextPaste(element, text);
-      return;
-    }
-    insertRichText(element, text);
+    if (name === "paste") return plainTextPaste(element, text);
+    if (name === "type") return insertRichText(element, text);
+    return false;
   }
 
   async function waitFor(test, maxMs) {
@@ -630,7 +724,9 @@ var __smsSkip = function (event) {
   /* One verified line break: try each method until the editor reports one
      more line. Returns the method that worked, or null. */
   async function verifiedBreak(element, preferred) {
-    var order = preferred ? [preferred].concat(BREAK_METHODS.filter(function (name) { return name !== preferred; })) : BREAK_METHODS;
+    var kind = editorKind(element);
+    var order = (kind === "draft" || kind === "lexical") ? ["shift-enter"]
+      : (preferred ? [preferred].concat(BREAK_METHODS.filter(function (name) { return name !== preferred; })) : BREAK_METHODS);
     for (var i = 0; i < order.length; i += 1) {
       var beforeLines = lineCount(element);
       var beforeBreaks = breakCount(element);
@@ -641,16 +737,21 @@ var __smsSkip = function (event) {
   }
 
   async function typeLines(element, text) {
-    placeCaretAtEnd(element);
+    if (!caretCollapsedAtEnd(element)) return false;
     await nextFrame();
     await nextFrame();
     var parts = String(text || "").split("\n");
     var method = null;
+    var baseline = readComposerText(element);
     for (var i = 0; i < parts.length; i += 1) {
       if (i > 0) {
         method = await verifiedBreak(element, method);
         if (!method) {
           diag("lines-break-failed", { line: i, of: parts.length, composer: composerHook(element) });
+          return false;
+        }
+        if (!originalTextIntact(readComposerText(element), baseline)) {
+          diag("lines-damaged", { line: i, of: parts.length, composer: composerHook(element) });
           return false;
         }
       }
@@ -661,6 +762,10 @@ var __smsSkip = function (event) {
       var landed = await waitFor(function () { return squashText(readComposerText(element)).endsWith(wanted); }, 1500);
       if (!landed) {
         diag("lines-text-failed", { line: i, of: parts.length, composer: composerHook(element) });
+        return false;
+      }
+      if (!originalTextIntact(readComposerText(element), baseline)) {
+        diag("lines-damaged", { line: i, of: parts.length, composer: composerHook(element) });
         return false;
       }
     }
@@ -674,14 +779,11 @@ var __smsSkip = function (event) {
   async function runStrategy(name, element, text) {
     if (name === "lines") return typeLines(element, text);
     if (name === "paste") {
-      placeCaretAtEnd(element);
       await nextFrame();
       await nextFrame();
-      plainTextPaste(element, text);
-      return true;
+      return plainTextPaste(element, text);
     }
-    insertRichText(element, text);
-    return true;
+    return insertRichText(element, text);
   }
 
   /* Sync first attempt for editors that settle at once. Lexical is never
@@ -694,7 +796,7 @@ var __smsSkip = function (event) {
     }
     var first = strategyOrder(element)[0];
     if (first === "lines") return null;
-    runSyncStrategy(first, element, text);
+    if (!runSyncStrategy(first, element, text)) return null;
     return first;
   }
 
@@ -715,22 +817,8 @@ var __smsSkip = function (event) {
   }
 
   function replaceEditorText(element, text) {
-    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
-      setNativeValue(element, text);
-      return;
-    }
-    if (editorKind(element) === "draft" && text) {
-      selectAll(element);
-      plainTextPaste(element, text);
-      if (normalizeLoose(readComposerText(element)) === normalizeLoose(text)) return;
-    }
-    selectAll(element);
-    try { element.ownerDocument.execCommand("insertText", false, text); } catch (err) {}
-    if (normalizeLoose(readComposerText(element)) === normalizeLoose(text)) return;
-    selectAll(element);
-    try { element.ownerDocument.execCommand("delete", false); } catch (err) {}
-    if (!text) return;
-    insertRichText(element, text);
+    void element;
+    void text;
   }
 
   function toast(message) {
@@ -778,9 +866,11 @@ var __smsSkip = function (event) {
   function planFor(composer, adapter) {
     if (!SMS.shouldApply(state, adapter.id, !!composer.isReply)) {
       var when = SMS.resolveApplyWhen(state, adapter.id);
-      var why = state.globalEnabled === false ? "extension-off" : when === "off" ? "site-off" : when === "posts" ? "posts-only-this-is-a-reply" : "replies-only-this-is-a-post";
+      var why = state.globalEnabled === false ? "extension-off" : when === "off" ? "site-off" : !composer.isReply ? "not-a-reply" : "site-off";
       return { action: "ignore", reason: why, applyWhen: when };
     }
+    var gaveUp = giveUp.get(composer.element);
+    if (gaveUp && Date.now() - gaveUp < 60000) return { action: "skip", reason: "gave-up" };
     var signature = SMS.signatureFor(state, adapter.id);
     var stamp = recent.get(composer.element);
     if (stamp && Date.now() - stamp.at < 1500 && stamp.signature === signature) {
@@ -899,6 +989,20 @@ var __smsSkip = function (event) {
     }
   }
 
+  function rewriteUserOriginal(element, original) {
+    if (!element) return false;
+    var text = original == null ? "" : String(original);
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      setNativeValue(element, text);
+      return originalTextIntact(readComposerText(element), original);
+    }
+    if (element.isContentEditable && editorKind(element) === "other") {
+      try { element.textContent = text; } catch (err) { return false; }
+      return originalTextIntact(readComposerText(element), original);
+    }
+    return originalTextIntact(readComposerText(element), original);
+  }
+
   async function verifyAndRepair(adapter, element, original, insertion, signature, tried) {
     var remaining = strategyOrder(element).filter(function (name) { return tried.indexOf(name) < 0; });
     var result = tried.length
@@ -914,6 +1018,7 @@ var __smsSkip = function (event) {
         diag("insert-error", { adapter: adapter.id, strategy: next, message: String(err && err.message || err) });
         break;
       }
+      if (!originalTextIntact(readComposerText(element), original)) rewriteUserOriginal(element, original);
       await nextFrame();
       await nextFrame();
       result = await settle(element, original, insertion, signature, 3000);
@@ -927,30 +1032,9 @@ var __smsSkip = function (event) {
     } catch (err) {}
   }
 
-  /* Put the user's original text back without trusting a stale selection:
-     select everything, tell the editor, wait, then paste over it. If the
-     result is anything but the original, nothing more is tried. */
   async function restoreOriginal(element, original) {
-    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
-      replaceEditorText(element, original);
-      return SMS.judgeInsertion(readComposerText(element), original, "", "") !== "lost";
-    }
-    selectAll(element);
-    try { element.ownerDocument.dispatchEvent(new Event("selectionchange")); } catch (err) {}
-    await nextFrame();
-    await nextFrame();
-    if (original) plainTextPaste(element, original);
-    await nextFrame();
-    await nextFrame();
     var held = SMS.judgeInsertion(readComposerText(element), original, "", "");
-    if (held === "lost") {
-      replaceEditorText(element, original);
-      await nextFrame();
-      await nextFrame();
-      held = SMS.judgeInsertion(readComposerText(element), original, "", "");
-    }
-    collapseCaret(element);
-    return held === "match" || held === "unchanged";
+    return held === "match" || held === "unchanged" || originalTextIntact(readComposerText(element), original);
   }
 
   function structure(element) {
@@ -979,7 +1063,7 @@ var __smsSkip = function (event) {
         composer: composerHook(element),
         button: buttonHook(button)
       };
-      if (result.verdict === "match") {
+      if (result.verdict === "match" && originalTextIntact(result.text, original)) {
         markPresent(element, signature);
         showPlanWarning(plan);
         collapseCaret(element);
@@ -988,38 +1072,42 @@ var __smsSkip = function (event) {
         proceed();
         return;
       }
-      guard.structure = structure(element);
-      if (result.verdict === "unchanged") {
-        toast("The signature could not be added in this editor, so your post was sent as you wrote it.");
-        diag("guard", Object.assign({ outcome: "sent-unsigned" }, guard));
-        log("verify", { adapter: adapter.id, ok: false, restored: true, composer: composerHook(element), button: buttonHook(button) });
-        proceed();
-        return;
-      }
       if (result.verdict === "flat") {
-        collapseCaret(element);
+        guard.structure = structure(element);
         toast("The signature went in without its line breaks, so the post was not sent. Fix the lines, or press Post again to send it as it is.");
+        giveUp.set(element, Date.now());
         diag("guard", Object.assign({ outcome: "blocked-flat" }, guard));
+        log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
         return;
       }
-      if (result.verdict === "preserved") {
-        collapseCaret(element);
-        toast("The signature did not go in cleanly. Your text is still in the box and the post was not sent. Check it, then press Post again.");
-        diag("guard", Object.assign({ outcome: "blocked-preserved" }, guard));
+      guard.structure = structure(element);
+      var nowText = readComposerText(element);
+      guard.intact = originalTextIntact(nowText, original);
+      var restored = false;
+      if (!guard.intact) {
+        restored = rewriteUserOriginal(element, original);
+        guard.restored = restored;
+        guard.after = textInfo(readComposerText(element));
+        if (!restored) {
+          diag("guard", Object.assign({ outcome: "blocked-restore-failed" }, guard));
+          toast("Post was stopped because your text could not be restored safely.");
+          log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
+          return;
+        }
+        diag("guard", Object.assign({ outcome: "restored-unsigned" }, guard));
+        toast("The signature was not added. Your reply was put back and will send as you wrote it.");
+      } else if (result.verdict !== "unchanged") {
+        giveUp.set(element, Date.now());
+        diag("guard", Object.assign({ outcome: "blocked-partial", verdict: result.verdict }, guard));
+        toast("The signature did not go in cleanly. Your text was not changed and the post was not sent. Press Post again to send it as it is.");
+        log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
         return;
-      }
-      var restored = await restoreOriginal(element, original);
-      guard.restored = restored;
-      guard.after = textInfo(readComposerText(element));
-      if (restored) {
-        toast("The signature was not added, because the editor would not accept it cleanly. Your post was sent as you wrote it.");
-        diag("guard", Object.assign({ outcome: "restored-and-sent" }, guard));
-        proceed();
       } else {
-        toast("Post was stopped because adding the signature would have erased your text.");
-        diag("guard", Object.assign({ outcome: "blocked-text-lost" }, guard));
+        diag("guard", Object.assign({ outcome: "fail-safe-unsigned", verdict: result.verdict }, guard));
+        toast(FAIL_SAFE_TOAST);
       }
       log("verify", { adapter: adapter.id, ok: false, restored: restored, composer: composerHook(element), button: buttonHook(button) });
+      proceed();
     } finally {
       disarm(button);
     }
@@ -1057,15 +1145,60 @@ var __smsSkip = function (event) {
       toast("The signature is in. Press the button to send.");
       return;
     }
-    var before = readComposerText(element);
     trustedClick(target);
     diag("replay", { button: buttonHook(target) });
-    await sleep(2200);
-    if (element.isConnected && target.isConnected && !isDisabled(target) && before.trim() && readComposerText(element) === before) {
-      diag("replay-retry", { button: buttonHook(target) });
-      trustedClick(target);
-    }
   }
+
+  /* Sites such as Instagram, LinkedIn, Nextdoor and Truth Social redraw the
+     button as soon as the signature goes in, so the browser never delivers
+     the user's click to the new button and a second press was needed. After a
+     signed press this watches for the click. If none reached a button, and
+     the signed text is still in the composer, the press is repeated once. */
+  var lostWatch = new WeakSet();
+
+  function watchLostClick(adapter, button, element, signature) {
+    if (!button || !element || lostWatch.has(element)) return;
+    lostWatch.add(element);
+    var name = cleanLabel(accessibleName(button)).toLowerCase();
+    var clicked = false;
+    var done = false;
+    var upTimer = 0;
+    var capTimer = 0;
+    function seen(ev) {
+      if (ev.__smsBypass) return;
+      var path = ev.composedPath ? ev.composedPath() : [];
+      for (var i = 0; i < path.length; i += 1) {
+        var node = path[i];
+        if (node === button) { clicked = true; return; }
+        if (node && node.getAttribute && isButton(node) && name && cleanLabel(accessibleName(node)).toLowerCase() === name) { clicked = true; return; }
+      }
+    }
+    function onUp() {
+      if (upTimer) return;
+      upTimer = window.setTimeout(finish, 350);
+    }
+    function finish() {
+      if (done) return;
+      done = true;
+      window.clearTimeout(upTimer);
+      window.clearTimeout(capTimer);
+      window.removeEventListener("click", seen, true);
+      window.removeEventListener("pointerup", onUp, true);
+      lostWatch.delete(element);
+      if (clicked || disposed || !element.isConnected) return;
+      var now = readComposerText(element);
+      var sig = squashText(signature);
+      var squashed = squashText(now);
+      if (!sig || !squashed.endsWith(sig) || squashed.split(sig).length !== 2) return;
+      diag("lost-click", { adapter: adapter.id, button: buttonHook(button) });
+      replayClick(button, element);
+    }
+    window.addEventListener("click", seen, true);
+    window.addEventListener("pointerup", onUp, true);
+    capTimer = window.setTimeout(finish, 2500);
+  }
+
+  var giveUp = new WeakMap();
 
   function makeProceed(event, viaKeyboard, element, button) {
     return function () {
@@ -1191,11 +1324,12 @@ var __smsSkip = function (event) {
       diag("insert-error", { adapter: adapter.id, message: String(err && err.message || err) });
       console.error("[Social Media Signature] Could not insert the signature.", err);
     }
-    if (!threw && verdictFor(element, original, plan.insertion, signature) === "match") {
+    if (!threw && verdictFor(element, original, plan.insertion, signature) === "match" && originalTextIntact(readComposerText(element), original)) {
       markPresent(element, signature);
       showPlanWarning(plan);
       diag("guard", { adapter: adapter.id, outcome: "signed", sync: true, tried: tried.join(",") });
       log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element), button: buttonHook(match.button) });
+      if (!viaKeyboard) watchLostClick(adapter, match.button, element, signature);
       return;
     }
     event.preventDefault();
@@ -1240,7 +1374,7 @@ var __smsSkip = function (event) {
   }
 
   function onFocusIn(event) {
-    var target = event.target;
+    var target = event.composedPath && event.composedPath().length ? event.composedPath()[0] : event.target;
     var box = editable(target instanceof HTMLElement ? target : null);
     if (box) {
       lastFocused = box;
@@ -1284,18 +1418,23 @@ var __smsSkip = function (event) {
     }
     var result = await verifyAndRepair(adapter, element, original, plan.insertion, signature, tried);
     diag("guard", { adapter: adapter.id, manual: true, verdict: result.verdict, tried: tried.join(","), original: textInfo(original), now: textInfo(result.text) });
-    if (result.verdict === "match") {
+    if (result.verdict === "match" && originalTextIntact(result.text, original)) {
       markPresent(element, signature);
       showPlanWarning(plan);
       log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element) });
       return { ok: true };
     }
-    if (result.verdict === "lost") await restoreOriginal(element, original);
+    if (result.verdict === "flat") {
+      collapseCaret(element);
+      toast("The signature went in without its line breaks. Your text was kept.");
+      log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element) });
+      return { ok: false, reason: "flat" };
+    }
+    var restoredManual = false;
+    if (!originalTextIntact(result.text, original)) restoredManual = rewriteUserOriginal(element, original);
     collapseCaret(element);
-    toast(result.verdict === "flat"
-      ? "The signature went in without its line breaks. Your text was kept."
-      : "The signature was not added, because the editor would not accept it. Your text was kept.");
-    log("verify", { adapter: adapter.id, ok: false, restored: true, composer: composerHook(element) });
+    toast(restoredManual ? "The signature was not added. Your text was put back." : FAIL_SAFE_TOAST);
+    log("verify", { adapter: adapter.id, ok: false, restored: restoredManual, composer: composerHook(element) });
     return { ok: false, reason: "rejected" };
   }
 
@@ -1466,11 +1605,15 @@ var __smsSkip = function (event) {
     return pickaxInline(element) || element.getAttribute("role") === "textbox" || element.getAttribute("data-lexical-editor") === "true" || element.getAttribute("data-slate-editor") != null || !!relaxed;
   }
 
-  function pickaxRecord(element) {
+  function pickaxInlineReplyButton(item) {
+    return isButton(item) && (item.getAttribute("data-testid") || "") === "inline-composer-reply-button";
+  }
+
+  function pickaxRecord(element, forceReply) {
     var blob = fieldBlob(element).toLowerCase();
-    var reply = /reply|comment/.test(blob);
     var inline = pickaxInline(element);
-    return { element: element, isReply: reply, maxLength: inline ? 1000 : null, urlWeight: false, enterBehavior: inline ? "submit" : "newline" };
+    var reply = !!forceReply || /reply|comment/.test(blob) || inline;
+    return { element: element, isReply: reply, maxLength: inline ? 1000 : null, urlWeight: false, enterBehavior: inline && reply ? "submit" : "newline" };
   }
 
   register({
@@ -1479,10 +1622,11 @@ var __smsSkip = function (event) {
     hosts: ["pickax.com", "pickax.app"],
     findComposer: function (ctx) {
       var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) { return pickaxComposer(item, false); });
-      return node ? pickaxRecord(node) : null;
+      return node ? pickaxRecord(node, false) : null;
     },
     findSubmit: function (ctx) {
       var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        if (pickaxInlineReplyButton(item)) return true;
         if (!isButton(item)) return false;
         var name = cleanLabel(accessibleName(item));
         return exactSubmit(name) || /^(post anyways|update post)$/i.test(name);
@@ -1490,8 +1634,7 @@ var __smsSkip = function (event) {
       if (!button || isDisabled(button)) return null;
       var box = nearestComposer(button, function (item) { return pickaxComposer(item, true); }, ctx.lastFocused);
       if (!box) return null;
-      var record = pickaxRecord(box);
-      if (/reply|comment/.test(accessibleName(button).toLowerCase())) record.isReply = true;
+      var record = pickaxRecord(box, pickaxInlineReplyButton(button) || /reply|comment/.test(accessibleName(button).toLowerCase()));
       return { button: button, composer: record };
     }
   });
@@ -1720,9 +1863,9 @@ var __smsSkip = function (event) {
     if (truthIgnored(element) || isSearch(element)) return false;
     var blob = fieldBlob(element).toLowerCase();
     if (/search|email|password|display name|bio|website/.test(blob)) return false;
-    var region = element.closest && element.closest("[role='dialog'], [class*='compose' i], [data-testid*='compose' i], [aria-label*='compose' i], [aria-label*='Write' i]");
+    var region = element.closest && element.closest("[role='dialog'], [aria-modal='true'], [class*='compose' i], [data-testid*='compose' i], [aria-label*='compose' i], [aria-label*='Write' i]");
     if (element instanceof HTMLTextAreaElement) {
-      if (element.disabled || element.readOnly) return false;
+      if (!isUsableTextarea(element)) return false;
       if (/truth|post|reply|comment|what|compose|write/.test(blob) || region) return true;
       return !!relaxed;
     }
@@ -1738,10 +1881,40 @@ var __smsSkip = function (event) {
     return null;
   }
 
+  function truthIsReply(element, button) {
+    if (!element) return false;
+    var dialog = element.closest && element.closest("[role='dialog'], [aria-modal='true']");
+    if (!dialog) return false;
+    if (button && dialog.contains(button) && /^truth$/i.test(cleanLabel(accessibleName(button)))) return true;
+    var buttons = dialog.querySelectorAll("button, [role='button']");
+    for (var i = 0; i < buttons.length; i += 1) {
+      if (/^truth$/i.test(cleanLabel(accessibleName(buttons[i])))) return true;
+    }
+    return false;
+  }
+
   function truthRecord(element, button) {
-    var blob = (fieldBlob(element) + " " + (button ? accessibleName(button) : "")).toLowerCase();
-    var reply = /reply|comment/.test(blob);
-    return { element: element, isReply: reply, maxLength: truthCap(element) || 1000, urlWeight: false, enterBehavior: "newline" };
+    return {
+      element: element,
+      isReply: truthIsReply(element, button),
+      maxLength: truthCap(element) || 1000,
+      urlWeight: false,
+      enterBehavior: "newline"
+    };
+  }
+
+  function truthForSubmit(button, focus) {
+    var dialog = button.closest && button.closest("[role='dialog'], [aria-modal='true']");
+    if (dialog) {
+      var list = composersIn(dialog).filter(function (item) { return truthComposer(item, true); });
+      var visible = list.filter(function (item) {
+        if (focus && (item === focus || item.contains(focus) || focus.contains(item))) return true;
+        return isUsableTextarea(item) || item.isContentEditable;
+      });
+      if (visible.length) return visible[visible.length - 1];
+      if (list.length) return list[list.length - 1];
+    }
+    return nearestComposer(button, function (item) { return truthComposer(item, true); }, focus);
   }
 
   register({
@@ -1759,9 +1932,139 @@ var __smsSkip = function (event) {
         return exactSubmit(name) || phraseSubmit(name);
       });
       if (!button || isDisabled(button)) return null;
-      var box = nearestComposer(button, function (item) { return truthComposer(item, true); }, ctx.lastFocused);
+      var box = truthForSubmit(button, ctx.lastFocused);
       if (!box || truthIgnored(box)) return null;
       return { button: button, composer: truthRecord(box, button) };
+    }
+  });
+
+  function commentHintBlob(element) {
+    return (fieldBlob(element) + " " + accessibleName(element)).toLowerCase();
+  }
+
+  function richCommentBox(element, relaxed, banned) {
+    if (!(element instanceof HTMLElement) || isSearch(element)) return false;
+    var blob = commentHintBlob(element);
+    var i;
+    for (i = 0; i < banned.length; i += 1) if (blob.indexOf(banned[i]) >= 0) return false;
+    if (element instanceof HTMLTextAreaElement) return isUsableTextarea(element) && !!relaxed;
+    if (!element.isContentEditable) return false;
+    if (/message|search|caption|upload/.test(blob)) return false;
+    return (element.getAttribute("role") === "textbox" || element.getAttribute("data-lexical-editor") === "true") && !!relaxed;
+  }
+
+  // YouTube's comment and reply boxes are a bare contenteditable div
+  // (#contenteditable-root) with no role, inside ytd-commentbox. Live chat uses
+  // a different box and stays untouched.
+  function youtubeBox(element) {
+    if (!(element instanceof HTMLElement) || !element.isContentEditable) return false;
+    if (element.closest && element.closest("ytd-live-chat-renderer, ytd-live-chat-frame, yt-live-chat-text-input-field-renderer, #chat")) return false;
+    if (element.parentElement && element.parentElement.isContentEditable) return false;
+    if (element.id === "contenteditable-root") return true;
+    return !!(element.closest && element.closest("ytd-commentbox, ytd-comment-simplebox-renderer, ytd-comment-reply-dialog-renderer, ytd-comment-dialog-renderer"));
+  }
+
+  function pairedComment(element, maxLength, enterBehavior) {
+    return { element: element, isReply: true, maxLength: maxLength, urlWeight: false, enterBehavior: enterBehavior || "newline" };
+  }
+
+  register({
+    id: "instagram",
+    label: "Instagram",
+    hosts: ["instagram.com"],
+    findComposer: function (ctx) {
+      if (/^\/direct(\/|$)/i.test(location.pathname || "")) return null;
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) {
+        return richCommentBox(item, true, ["message", "search"]);
+      });
+      return node ? pairedComment(node, 2200, "submit") : null;
+    },
+    findSubmit: function (ctx) {
+      if (/^\/direct(\/|$)/i.test(location.pathname || "")) return null;
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        return isButton(item) && (phraseSubmit(accessibleName(item)) || /^post$/i.test(cleanLabel(accessibleName(item))));
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return richCommentBox(item, true, ["message", "search"]); }, ctx.lastFocused);
+      if (!box) return null;
+      return { button: button, composer: pairedComment(box, 2200, "submit") };
+    }
+  });
+
+  register({
+    id: "linkedin",
+    label: "LinkedIn",
+    hosts: ["linkedin.com"],
+    findComposer: function (ctx) {
+      if (/^\/messaging(\/|$)/i.test(location.pathname || "")) return null;
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) {
+        return richCommentBox(item, true, ["message", "messaging", "search", "start a post"]);
+      });
+      return node ? pairedComment(node, 1250, "submit") : null;
+    },
+    findSubmit: function (ctx) {
+      if (/^\/messaging(\/|$)/i.test(location.pathname || "")) return null;
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        var name = cleanLabel(accessibleName(item));
+        return isButton(item) && (phraseSubmit(name) || /^comment$/i.test(name));
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return richCommentBox(item, true, ["message", "messaging", "search", "start a post"]); }, ctx.lastFocused);
+      if (!box) return null;
+      return { button: button, composer: pairedComment(box, 1250, "submit") };
+    }
+  });
+
+  register({
+    id: "tiktok",
+    label: "TikTok",
+    hosts: ["tiktok.com"],
+    findComposer: function (ctx) {
+      if (/^\/(messages|upload)(\/|$)/i.test(location.pathname || "")) return null;
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) {
+        return richCommentBox(item, false, ["message", "search", "caption"]);
+      });
+      return node ? pairedComment(node, 150, "submit") : null;
+    },
+    findSubmit: function (ctx) {
+      if (/^\/(messages|upload)(\/|$)/i.test(location.pathname || "")) return null;
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        return isButton(item) && (phraseSubmit(accessibleName(item)) || /^post$/i.test(cleanLabel(accessibleName(item))));
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) { return richCommentBox(item, true, ["message", "search", "caption"]); }, ctx.lastFocused);
+      if (!box) return null;
+      return { button: button, composer: pairedComment(box, 150, "submit") };
+    }
+  });
+
+  register({
+    id: "youtube",
+    label: "YouTube",
+    hosts: ["youtube.com"],
+    findComposer: function (ctx) {
+      var path = location.pathname || "";
+      if (/^\/(live|gaming)(\/|$)/i.test(path) || /studio\.youtube\.com/.test(location.hostname || "")) return null;
+      var node = first(pathFrom(ctx.event, ctx.element || ctx.lastFocused), function (item) {
+        if (item.closest && item.closest("ytd-live-chat-renderer, ytd-live-chat-frame, #chat")) return false;
+        return youtubeBox(item) || richCommentBox(item, false, ["message", "search", "live chat"]);
+      });
+      return node ? pairedComment(node, 10000, "newline") : null;
+    },
+    findSubmit: function (ctx) {
+      var path = location.pathname || "";
+      if (/^\/(live|gaming)(\/|$)/i.test(path)) return null;
+      var button = first(pathFrom(ctx.event, ctx.element), function (item) {
+        var name = cleanLabel(accessibleName(item));
+        return isButton(item) && (phraseSubmit(name) || /^comment$/i.test(name));
+      });
+      if (!button || isDisabled(button)) return null;
+      var box = nearestComposer(button, function (item) {
+        if (item.closest && item.closest("ytd-live-chat-renderer, ytd-live-chat-frame, #chat")) return false;
+        return youtubeBox(item) || richCommentBox(item, true, ["message", "search", "live chat"]);
+      }, ctx.lastFocused);
+      if (!box) return null;
+      return { button: button, composer: pairedComment(box, 10000, "newline") };
     }
   });
 
