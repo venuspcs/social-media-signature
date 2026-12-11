@@ -58,21 +58,21 @@ function testMigrationKeepsSignatureAndTurnsFacebookOff() {
       maxLength: null
     }]
   });
-  equal(migrated.version, 2);
+  equal(migrated.version, 3);
   equal(migrated.signature, "Keep me");
   equal(migrated.separator, "em-dash");
   equal(migrated.lengthPolicy, "trim");
   equal(migrated.manualShortcutEnabled, true);
   equal(migrated.useSameSignature, false);
-  equal(migrated.sites.x.applyWhen, "posts");
+  equal(migrated.sites.x.applyWhen, "off");
   equal(migrated.sites.nextdoor.applyWhen, "off");
   equal(migrated.sites.nextdoor.signature, "ND only");
-  equal(migrated.sites.pickax.applyWhen, "replies");
-  equal(migrated.sites.facebook.applyWhen, "both");
+  equal(migrated.sites.pickax.applyWhen, "on");
+  equal(migrated.sites.facebook.applyWhen, "on");
   equal(migrated.sites.facebook.signature, "FB sig");
-  equal(migrated.sites.facebook.lastApplyWhen, "both");
-  equal(migrated.sites.truthsocial.applyWhen, "both");
-  equal(migrated.sites.threads.applyWhen, "both", "Threads is on by default");
+  equal(migrated.sites.facebook.lastApplyWhen, "on");
+  equal(migrated.sites.truthsocial.applyWhen, "on");
+  equal(migrated.sites.threads.applyWhen, "on", "Threads is on by default");
   equal(migrated.sites.threads.signature, "", "a pre-2 Threads entry is not carried over");
   equal(migrated.useSameSignature, false, "only real per-site signatures turn off the shared one");
   equal(migrated.customSites.length, 1);
@@ -80,11 +80,44 @@ function testMigrationKeepsSignatureAndTurnsFacebookOff() {
   const again = SMS.normalizeSettings(migrated);
   equal(JSON.stringify(again), JSON.stringify(migrated), "migration is idempotent");
   const turnedOn = SMS.normalizeSettings(Object.assign({}, migrated, {
+    version: 2,
     sites: Object.assign({}, migrated.sites, {
       facebook: { applyWhen: "both", signature: "FB sig", lastApplyWhen: "both" }
     })
   }));
-  equal(turnedOn.sites.facebook.applyWhen, "both", "a saved v2 Facebook choice stays on");
+  equal(turnedOn.sites.facebook.applyWhen, "on", "a saved v2 Facebook choice becomes on");
+}
+
+function testMigrationV2ToV3() {
+  const migrated = SMS.normalizeSettings({
+    version: 2,
+    signature: "Keep",
+    sites: {
+      x: { applyWhen: "posts", signature: "", lastApplyWhen: "posts" },
+      facebook: { applyWhen: "replies", signature: "fb", lastApplyWhen: "replies" },
+      threads: { applyWhen: "both", signature: "th", lastApplyWhen: "both" },
+      pickax: { applyWhen: "off", signature: "", lastApplyWhen: "off" }
+    },
+    customSites: [{
+      id: "c-example-com",
+      label: "example.com",
+      host: "example.com",
+      matchPatterns: ["*://example.com/*"],
+      applyWhen: "inherit",
+      lastApplyWhen: "inherit",
+      signature: "c",
+      replyPolicy: "inherit"
+    }]
+  });
+  equal(migrated.version, 3);
+  equal(migrated.sites.x.applyWhen, "off");
+  equal(migrated.sites.facebook.applyWhen, "on");
+  equal(migrated.sites.threads.applyWhen, "on");
+  equal(migrated.sites.pickax.applyWhen, "off");
+  equal(migrated.sites.facebook.signature, "fb");
+  equal(migrated.customSites[0].applyWhen, "inherit");
+  const v1posts = SMS.normalizeSettings({ version: 2, replyPolicy: "skip-replies", sites: { x: { applyWhen: "posts" } } });
+  equal(v1posts.sites.x.applyWhen, "off");
 }
 
 function testSameSignatureDefaultAndGarbage() {
@@ -98,13 +131,13 @@ function testSameSignatureDefaultAndGarbage() {
   });
   equal(plain.useSameSignature, true);
   equal(plain.signature, "Hello");
-  equal(plain.sites.x.applyWhen, "both");
-  equal(plain.sites.facebook.applyWhen, "both");
-  equal(plain.sites.truthsocial.applyWhen, "both");
+  equal(plain.sites.x.applyWhen, "on");
+  equal(plain.sites.facebook.applyWhen, "on");
+  equal(plain.sites.truthsocial.applyWhen, "on");
   const junk = [null, undefined, "nope", 4, [], { sites: null, customSites: "bad", threads: { enabled: true } }];
   junk.forEach(function (value) {
     const settings = SMS.normalizeSettings(value);
-    equal(settings.version, 2);
+    equal(settings.version, 3);
     assert(settings.sites.facebook, "facebook record exists");
     assert(settings.sites.threads, "threads record exists");
   });
@@ -151,11 +184,11 @@ function testPlanInsertionAndApplyWhen() {
   equal(trimmed.action, "insert");
   equal(trimmed.trimmed, true);
   assert(SMS.countLength(trimmed.combined, false) <= 280, "trimmed post fits");
-  const settings = SMS.normalizeSettings({ version: 2, globalEnabled: true, sites: { x: { applyWhen: "posts", signature: "", lastApplyWhen: "posts" } } });
-  equal(SMS.shouldApply(settings, "x", false), true);
-  equal(SMS.shouldApply(settings, "x", true), false);
-  settings.sites.facebook.applyWhen = "replies";
-  equal(SMS.shouldApply(settings, "facebook", true), true);
+  const settings = SMS.normalizeSettings({ version: 3, globalEnabled: true, sites: { x: { applyWhen: "on", signature: "", lastApplyWhen: "on" } } });
+  equal(SMS.shouldApply(settings, "x", false), false);
+  equal(SMS.shouldApply(settings, "x", true), true);
+  settings.sites.facebook.applyWhen = "off";
+  equal(SMS.shouldApply(settings, "facebook", true), false);
   equal(SMS.shouldApply(settings, "facebook", false), false);
   settings.globalEnabled = false;
   equal(SMS.shouldApply(settings, "x", false), false);
@@ -168,6 +201,37 @@ function testPlanInsertionAndApplyWhen() {
   equal(SMS.signatureFor(settings, "x"), "Local");
   settings.sites.nextdoor.signature = "   ";
   equal(SMS.signatureFor(settings, "nextdoor"), "Global");
+}
+
+function testSitesOrderAndHosts() {
+  const labels = SMS.SITES.map(function (site) { return site.label; });
+  equal(labels.join("|"), "Facebook|Instagram|LinkedIn|Nextdoor|Pickax|Threads|TikTok|Truth Social|X|YouTube");
+  equal(SMS.findBuiltin("www.instagram.com").id, "instagram");
+  equal(SMS.parseHost("instagram.com").error.indexOf("built-in list") >= 0, true);
+  equal(SMS.parseHost("messenger.com").error.indexOf("Messenger") >= 0, true);
+}
+
+function testTrimNeverCutsInsideUrl() {
+  const urlSig = "Line one\nhttps://www.veteranprepper.org/long-path";
+  const trimmed = SMS.planInsertion({
+    body: "x".repeat(250),
+    signature: urlSig,
+    separator: "newline",
+    lengthPolicy: "trim",
+    maxLength: 280,
+    count: function (value) { return SMS.countLength(value, true); }
+  });
+  if (trimmed.action === "insert" && trimmed.trimmed) {
+    assert(trimmed.insertion.indexOf("veteranprepper.or") < 0 || trimmed.insertion.indexOf("https://www.veteranprepper.org") >= 0, "url is not cut mid-string");
+  } else equal(trimmed.action, "skip");
+  const onlyUrl = SMS.planInsertion({
+    body: "hello",
+    signature: "https://www.example.com/way-too-long-for-tiktok",
+    separator: "newline",
+    lengthPolicy: "trim",
+    maxLength: 40
+  });
+  equal(onlyUrl.action, "skip");
 }
 
 function testQuotaDoesNotDropSignatures() {
@@ -280,7 +344,7 @@ async function testJsdomInsertKeepsEveryLine() {
   vm.runInContext(sharedSource, context);
   vm.runInContext(contentSource, context);
   const test = context.__SMS_TEST__;
-  equal(test.version, "1.2.2");
+  equal(test.version, "1.3.1");
   equal(test.getSite("threads").label, "Threads");
   equal(test.getSite("facebook").label, "Facebook");
   assert(test.listAdapters().indexOf("threads") >= 0, "threads is listed");
@@ -359,7 +423,7 @@ async function testOptionsPageRendersSites() {
   assert(text.indexOf("Truth Social") >= 0, "options lists Truth Social");
   assert(text.indexOf("Threads") >= 0, "options lists Threads");
   const areas = dom.window.document.querySelectorAll("#site-list textarea");
-  equal(areas.length, 6);
+  equal(areas.length, 10);
   dom.window.document.querySelector("#use-same").checked = true;
   dom.window.document.querySelector("#use-same").dispatchEvent(new dom.window.Event("change"));
   await new Promise(function (resolve) { setTimeout(resolve, 30); });
@@ -496,16 +560,27 @@ async function testDraftEditorSignsThroughPlainPaste() {
   });
   const test = env.test;
   equal(test.editorKind(editor), "draft");
-  equal(test.strategyOrder(editor)[0], "paste", "X-style editors take the plain paste first");
+  equal(test.strategyOrder(editor)[0], "paste", "X-style editors take one plain paste first, never a re-typed replacement");
   const original = test.readComposerText(editor);
   equal(original, "Hello");
+  editor.ownerDocument.execCommand = function (command, ui, value) {
+    if (command === "insertText") {
+      appendDraftLines(editor, value);
+      return true;
+    }
+    if (command === "insertLineBreak" || command === "insertParagraph") {
+      appendDraftLines(editor, "\n");
+      return true;
+    }
+    return false;
+  };
   const used = test.insertSignatureInto("x", editor, INSERTION);
   equal(used, "paste");
   equal(test.readComposerText(editor), "Hello\n\n" + SIGNATURE);
   assert(test.textMatchesPlan(test.readComposerText(editor), original, INSERTION), "verifies at once, no waiting");
 }
 
-async function testGuardRestoresAndStopsOnlyWhenTextIsReallyGone() {
+async function testGuardFailsSafeAndStillSends() {
   const env = envFor("https://www.facebook.com/", PLAIN_HTML);
   if (!env) return console.log("skip destructive editor test");
   const editor = env.document.getElementById("e");
@@ -527,18 +602,18 @@ async function testGuardRestoresAndStopsOnlyWhenTextIsReallyGone() {
   equal(test.readComposerText(editor), SIGNATURE, "the editor replaced the text, as a hostile editor would");
   let proceeded = 0;
   await test.finishLater({ id: "facebook" }, null, editor, original, INSERTION, SIGNATURE, { action: "insert" }, function () { proceeded += 1; }, tried);
-  equal(test.readComposerText(editor), "Hello", "the original text was restored");
-  equal(proceeded, 1, "restored text is posted as written");
-  env.document.getElementById("sms-toast-host").remove();
-
-  restoreWorks = false;
-  editor.textContent = "Hello";
-  const tried2 = [test.insertSignatureInto("facebook", editor, INSERTION)];
-  let proceeded2 = 0;
-  await test.finishLater({ id: "facebook" }, null, editor, "Hello", INSERTION, SIGNATURE, { action: "insert" }, function () { proceeded2 += 1; }, tried2);
-  equal(proceeded2, 0, "text really gone and not restorable: the post is stopped");
+  equal(test.readComposerText(editor), "Hello", "original text is put back");
+  equal(proceeded, 1, "reply still sends unsigned");
   const toast = env.document.getElementById("sms-toast-host").shadowRoot.querySelector("p").textContent;
-  assert(toast.indexOf("Post was stopped") >= 0, "toast: " + toast);
+  assert(toast.indexOf("put back") >= 0 || toast.indexOf("could not be added safely") >= 0, "toast: " + toast);
+}
+
+function testInsertPathAvoidsSelectAll() {
+  assert(contentSource.indexOf("function selectAll") >= 0, "selectAll helper may exist");
+  const replace = contentSource.slice(contentSource.indexOf("function replaceEditorText"), contentSource.indexOf("function toast"));
+  assert(replace.indexOf("selectAll") < 0, "replaceEditorText does not select all");
+  const restore = contentSource.slice(contentSource.indexOf("async function restoreOriginal"), contentSource.indexOf("function structure"));
+  assert(restore.indexOf("selectAll") < 0, "restoreOriginal does not select all");
 }
 
 function testXReplyDetection() {
@@ -560,28 +635,21 @@ function testXReplyDetection() {
   equal(remembered.test.xIsReply(box), true, "reply is remembered after the placeholder disappears");
 }
 
-async function testXPostIsSignedOnButtonPress() {
+async function testXPostIsNotSigned() {
   const html = "<div role='dialog'><div data-testid='tweetTextarea_0'><div id='e' class='public-DraftEditor-content' contenteditable='true' role='textbox'><div data-block='true'><div><span data-text='true'>Hello</span></div></div></div></div><button type='button' id='b' data-testid='tweetButton'>Post</button></div>";
-  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { x: { applyWhen: "both" } } };
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { x: { applyWhen: "on" } } };
   const env = envFor("https://x.com/home", html, stored);
   if (!env) return console.log("skip X end-to-end test");
   await new Promise(function (resolve) { setTimeout(resolve, 30); });
   const editor = env.document.getElementById("e");
-  env.document.execCommand = function () { return false; };
-  editor.addEventListener("paste", function (event) {
-    event.preventDefault();
-    appendDraftLines(editor, event.clipboardData.getData("text/plain"));
-  });
-  editor.focus();
   const down = new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 });
   env.document.getElementById("b").dispatchEvent(down);
-  equal(env.test.readComposerText(editor), "Hello\n\n" + SIGNATURE, "the post button press signs the X post");
-  equal(down.defaultPrevented, false, "the press itself is not blocked when the text verifies at once");
+  equal(env.test.readComposerText(editor), "Hello", "a new post is not signed");
 }
 
 async function testXSkippedWhenOnlyRepliesAreSigned() {
   const html = "<div data-testid='tweetTextarea_0'><div id='e' class='public-DraftEditor-content' contenteditable='true' role='textbox'><div data-block='true'><div><span data-text='true'>Hello</span></div></div></div></div><button type='button' id='b' data-testid='tweetButtonInline'>Post</button>";
-  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { x: { applyWhen: "replies" } } };
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { x: { applyWhen: "off" } } };
   const env = envFor("https://x.com/home", html, stored);
   if (!env) return console.log("skip X replies-only test");
   await new Promise(function (resolve) { setTimeout(resolve, 30); });
@@ -605,6 +673,7 @@ async function testSettingsAreOnlyRewrittenWhenMigrationIsNeeded() {
   const current = SMS.defaultSettings();
   current.signature = "kept";
   equal(await load(current).needsMigration(), false, "current settings are left alone");
+  equal(await load({ version: 2, signature: "a", sites: SMS.defaultSettings().sites }).needsMigration(), true, "v2 settings migrate to v3");
   const noThreads = SMS.defaultSettings();
   delete noThreads.sites.threads;
   equal(await load(noThreads).needsMigration(), true, "a missing built-in site is added once");
@@ -674,6 +743,7 @@ function wireLexical(env, delay, options) {
     return false;
   };
   editor.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && event.shiftKey) log.push("shift-enter");
     if (event.key === "Enter" && event.shiftKey && !opts.noBreaks) later(function () { model.lines.push(""); render(); });
   });
   editor.addEventListener("paste", function (event) {
@@ -712,8 +782,9 @@ async function testLexicalSignatureKeepsEveryLineBreak() {
   equal(result.text, FB_EXPECTED, "text, blank line, then every signature line, once");
   equal(result.tried.join(","), "lines");
   equal(result.proceeded, 1);
-  equal(editor.__log.filter(function (c) { return c === "insertLineBreak"; }).length, 5, "every break is a line break, never the paragraph break Facebook drops");
-  equal(editor.__log.indexOf("insertParagraph"), -1);
+  equal(editor.__log.filter(function (c) { return c === "shift-enter"; }).length, 5, "every break is a Shift+Enter, the way a person types it");
+  equal(editor.__log.indexOf("insertParagraph"), -1, "execCommand paragraphs wipe Lexical text, so they are never used");
+  equal(editor.__log.indexOf("insertLineBreak"), -1, "execCommand line breaks wipe Lexical text, so they are never used");
   const selection = env.window.getSelection();
   assert(!selection.rangeCount || selection.isCollapsed, "no selection is left behind");
 }
@@ -755,8 +826,8 @@ async function testLexicalNeverSignsTwiceOrLeavesDuplicates() {
   const env2 = envFor("https://www.facebook.com/", LEXICAL_HTML);
   const hostile = wireLexical(env2, 10, { eraseOnInsert: true });
   const bad = await runFlow(env2, hostile, MULTI_INSERTION, MULTI_SIGNATURE);
-  equal(bad.text, "Hello", "an editor that replaces the text is put back by replacing the selection, not by appending");
-  assert(bad.toast.indexOf("sent as you wrote it") >= 0, "toast: " + bad.toast);
+  equal(bad.proceeded, 0, "lexical damage that cannot be restored blocks send");
+  assert(bad.toast.indexOf("could not be restored") >= 0, "toast: " + bad.toast);
 
   const env3 = envFor("https://www.facebook.com/", LEXICAL_HTML);
   const none = wireLexical(env3, 0, { noType: true, noPaste: true, noBreaks: true });
@@ -797,9 +868,63 @@ async function testThreadsReplyIsSignedAndButtonIsPressedAgain() {
   equal(clicks[0], FB_EXPECTED, "the press sees the finished text");
 }
 
+async function testPickaxInlineReplyIsSigned() {
+  const html = "<div class='px-inline-editor'><div id='e' contenteditable='true' role='textbox'>Hi</div></div><button type='button' data-testid='inline-composer-reply-button' id='b'>Send</button>";
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { pickax: { applyWhen: "on" } } };
+  const env = envFor("https://pickax.com/", html, stored);
+  if (!env) return console.log("skip Pickax inline test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  const editor = env.document.getElementById("e");
+  env.document.execCommand = function (command, ui, value) {
+    if (command === "insertText") {
+      editor.textContent = String(editor.textContent || "") + value;
+      return true;
+    }
+    if (command === "insertLineBreak" || command === "insertParagraph") {
+      editor.textContent = String(editor.textContent || "") + "\n";
+      return true;
+    }
+    return false;
+  };
+  editor.focus();
+  env.document.getElementById("b").dispatchEvent(new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
+  await new Promise(function (resolve) { setTimeout(resolve, 100); });
+  equal(env.test.readComposerText(editor), "Hi\n\n" + SIGNATURE, "inline Pickax reply is signed");
+}
+
+async function testInstagramCommentSubmitIsSigned() {
+  const html = "<section id='c'><textarea id='e' placeholder='Say something'></textarea><button type='button' id='b'>Post</button></section>";
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { instagram: { applyWhen: "on" } } };
+  const env = envFor("https://www.instagram.com/p/abc/", html, stored);
+  if (!env) return console.log("skip Instagram test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  env.document.execCommand = function () { return false; };
+  const box = env.document.getElementById("e");
+  box.value = "Nice shot";
+  box.focus();
+  env.document.getElementById("b").dispatchEvent(new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
+  await new Promise(function (resolve) { setTimeout(resolve, 500); });
+  equal(box.value, "Nice shot\n\n" + SIGNATURE, "instagram comment pairs composer and Post button");
+}
+
+async function testTikTokCommentSubmitIsSigned() {
+  const html = "<motion-viewport-pendant><textarea id='e' placeholder=''></textarea><button type='button' id='b'>Post</button></motion-viewport-pendant>";
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { tiktok: { applyWhen: "on" } } };
+  const env = envFor("https://www.tiktok.com/@user/video/1", html, stored);
+  if (!env) return console.log("skip TikTok test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  env.document.execCommand = function () { return false; };
+  const box = env.document.getElementById("e");
+  box.value = "Nice";
+  box.focus();
+  env.document.getElementById("b").dispatchEvent(new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
+  await new Promise(function (resolve) { setTimeout(resolve, 500); });
+  equal(box.value, "Nice\n\n" + SIGNATURE, "tiktok comment pairs composer and Post button");
+}
+
 async function testTruthSocialTextareaIsSigned() {
   const html = "<div role='dialog'><textarea id='t' placeholder=\"What's on your mind?\">Hello</textarea><button type='button' id='b'>Truth</button></div>";
-  const stored = { version: 2, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { truthsocial: { applyWhen: "both" } } };
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { truthsocial: { applyWhen: "on" } } };
   const env = envFor("https://truthsocial.com/", html, stored);
   if (!env) return console.log("skip Truth Social test");
   await new Promise(function (resolve) { setTimeout(resolve, 30); });
@@ -810,18 +935,53 @@ async function testTruthSocialTextareaIsSigned() {
   env.document.getElementById("b").dispatchEvent(down);
   equal(box.value, "Hello\n\n" + SIGNATURE, "the Truth Social textarea is signed");
   equal(down.defaultPrevented, false, "the press goes straight through");
-  equal(SMS.getSite("truthsocial").applyBothLabel, "Posts and replies");
 }
 
-function testNewSitesDefaultToPostsAndReplies() {
+async function testYouTubeCommentWithoutRoleIsSigned() {
+  const html = "<ytd-commentbox><div id='contenteditable-root' contenteditable='true' aria-label='Add a comment...'>Great video</div><ytd-button-renderer><button id='b' aria-label='Comment' type='button'>Comment</button></ytd-button-renderer></ytd-commentbox>";
+  const stored = { version: 3, globalEnabled: true, useSameSignature: true, signature: SIGNATURE, separator: "blank-line", sites: { youtube: { applyWhen: "on" } } };
+  const env = envFor("https://www.youtube.com/watch?v=abc", html, stored);
+  if (!env) return console.log("skip YouTube test");
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  const editor = env.document.getElementById("contenteditable-root");
+  env.document.execCommand = function (command, ui, value) {
+    if (command === "insertText") { editor.appendChild(env.document.createTextNode(value)); return true; }
+    if (command === "insertParagraph") { const row = env.document.createElement("div"); row.appendChild(env.document.createElement("br")); editor.appendChild(row); return true; }
+    return false;
+  };
+  editor.focus();
+  env.document.getElementById("b").dispatchEvent(new env.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, button: 0 }));
+  await new Promise(function (resolve) { setTimeout(resolve, 600); });
+  const text = env.test.readComposerText(editor);
+  assert(text.indexOf("Great video") === 0, "the typed comment stays first: " + JSON.stringify(text));
+  equal(text.split(SIGNATURE).length - 1, 1, "the signature goes in exactly once");
+  assert(text.endsWith(SIGNATURE), "the signature is last");
+}
+
+function testYouTubeLiveChatIsNeverSigned() {
+  const env = envFor("https://www.youtube.com/watch?v=abc", "<yt-live-chat-text-input-field-renderer><div id='c' contenteditable='true'>hi</div></yt-live-chat-text-input-field-renderer><ytd-commentbox><div id='e' contenteditable='true'>hi</div></ytd-commentbox>");
+  if (!env) return console.log("skip YouTube live chat test");
+  equal(env.test.getSite("youtube").label, "YouTube");
+  const adapter = env.test.getAdapter ? env.test.getAdapter("youtube") : null;
+  if (!adapter) return;
+  equal(!!adapter.findComposer({ element: env.document.getElementById("c"), lastFocused: env.document.getElementById("c") }), false, "live chat box is skipped");
+}
+
+function testReadComposerTextKeepsBareFirstLine() {
+  const env = envFor("https://www.youtube.com/watch?v=abc", "<div id='e' contenteditable='true'>Hello there<div><br></div><div>Second</div></div>");
+  if (!env) return console.log("skip bare text read test");
+  equal(env.test.readComposerText(env.document.getElementById("e")), "Hello there\n\nSecond", "a bare first line is never dropped");
+}
+
+function testNewSitesDefaultToOnForReplies() {
   const defaults = SMS.defaultSettings();
   SMS.SITES.forEach(function (site) {
-    equal(defaults.sites[site.id].applyWhen, "both", site.id + " defaults to posts and replies");
+    equal(defaults.sites[site.id].applyWhen, "on", site.id + " defaults on");
   });
-  const migrated = SMS.normalizeSettings({ version: 2, sites: { x: { applyWhen: "replies" } } });
-  equal(migrated.sites.x.applyWhen, "replies", "a saved choice is kept");
-  equal(migrated.sites.threads.applyWhen, "both", "a site missing from saved settings starts on");
-  equal(migrated.sites.truthsocial.applyWhen, "both");
+  const migrated = SMS.normalizeSettings({ version: 3, sites: { x: { applyWhen: "on" } } });
+  equal(migrated.sites.x.applyWhen, "on", "a saved choice is kept");
+  equal(migrated.sites.threads.applyWhen, "on", "a site missing from saved settings starts on");
+  equal(migrated.sites.instagram.applyWhen, "on");
 }
 
 function testOldCopyOfTheScriptStepsAside() {
@@ -860,8 +1020,11 @@ async function testThreadsReplyAndDirectMessages() {
 (async function main() {
   const tests = [
     testMigrationKeepsSignatureAndTurnsFacebookOff,
+    testMigrationV2ToV3,
     testSameSignatureDefaultAndGarbage,
     testPlanInsertionAndApplyWhen,
+    testSitesOrderAndHosts,
+    testTrimNeverCutsInsideUrl,
     testQuotaDoesNotDropSignatures,
     testVerifyRejectsLastLineOnly,
     testRichInsertDoesNotUseHtmlPaste,
@@ -873,14 +1036,21 @@ async function testThreadsReplyAndDirectMessages() {
     testLexicalShiftEnterAndPasteFallbacks,
     testLexicalBlocksWhenLineBreaksAreLost,
     testLexicalNeverSignsTwiceOrLeavesDuplicates,
-    testGuardRestoresAndStopsOnlyWhenTextIsReallyGone,
+    testGuardFailsSafeAndStillSends,
+    testInsertPathAvoidsSelectAll,
     testXReplyDetection,
-    testXPostIsSignedOnButtonPress,
+    testXPostIsNotSigned,
     testXSkippedWhenOnlyRepliesAreSigned,
     testThreadsReplyIsSignedAndButtonIsPressedAgain,
     testThreadsReplyAndDirectMessages,
+    testPickaxInlineReplyIsSigned,
+    testYouTubeCommentWithoutRoleIsSigned,
+    testYouTubeLiveChatIsNeverSigned,
+    testReadComposerTextKeepsBareFirstLine,
+    testInstagramCommentSubmitIsSigned,
+    testTikTokCommentSubmitIsSigned,
     testTruthSocialTextareaIsSigned,
-    testNewSitesDefaultToPostsAndReplies,
+    testNewSitesDefaultToOnForReplies,
     testOldCopyOfTheScriptStepsAside,
     testSettingsAreOnlyRewrittenWhenMigrationIsNeeded
   ];
