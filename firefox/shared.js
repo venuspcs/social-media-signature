@@ -3,7 +3,7 @@
    Classic script: content pages, options, popup, and importScripts() in the
    Chromium service worker all see globalThis.SMS. */
 (function (root) {
-  var VERSION = "1.2.2";
+  var VERSION = "1.3.1";
   var SETTINGS_KEY = "settings";
   var LOCAL_SIGNATURES_KEY = "sms-signatures";
   var SIGNATURE_MAX = 1500;
@@ -11,68 +11,95 @@
   var SEPARATORS = ["blank-line", "em-dash", "newline", "custom"];
   var LENGTH_POLICIES = ["warn", "trim", "skip"];
   var REPLY_POLICIES = ["all", "skip-replies", "replies-only"];
-  var APPLY_WHENS = ["off", "posts", "replies", "both"];
-  var CUSTOM_APPLY = ["off", "posts", "replies", "both", "inherit"];
+  var APPLY_WHENS = ["off", "on"];
+  var LEGACY_APPLY = ["off", "posts", "replies", "both", "on"];
+  var CUSTOM_APPLY = ["off", "on", "inherit"];
   var OPT_IN_OFF = {};
 
   var SITES = [
     {
-      id: "x",
-      label: "X",
-      blurb: "Posts and replies on x.com and twitter.com",
-      hosts: ["x.com", "twitter.com"],
-      matches: ["*://x.com/*", "*://*.x.com/*", "*://twitter.com/*", "*://*.twitter.com/*"],
-      limitNote: "Standard accounts allow 280 characters. Links count as 23. Longer Premium posts still get the signature when the length rule is set to warn.",
-      applyBothLabel: "Posts and replies"
+      id: "facebook",
+      label: "Facebook",
+      blurb: "Comments and replies on facebook.com. Messenger and chats are skipped.",
+      hosts: ["facebook.com"],
+      matches: ["*://facebook.com/*", "*://*.facebook.com/*"],
+      limitNote: "Comments are about 8,000 characters."
+    },
+    {
+      id: "instagram",
+      label: "Instagram",
+      blurb: "Comments and replies on posts and Reels. Direct messages and search are skipped.",
+      hosts: ["instagram.com"],
+      matches: ["*://instagram.com/*", "*://*.instagram.com/*"],
+      limitNote: "Instagram caps vary by surface. Length rules follow the limit you set under Length."
+    },
+    {
+      id: "linkedin",
+      label: "LinkedIn",
+      blurb: "Comments and replies on posts. Messaging and new posts are skipped.",
+      hosts: ["linkedin.com"],
+      matches: ["*://linkedin.com/*", "*://*.linkedin.com/*"],
+      limitNote: "Comments are limited to about 1,250 characters."
     },
     {
       id: "nextdoor",
       label: "Nextdoor",
-      blurb: "Posts and comments on nextdoor.com",
+      blurb: "Comments and replies on nextdoor.com",
       hosts: ["nextdoor.com"],
       matches: ["*://nextdoor.com/*", "*://*.nextdoor.com/*"],
-      limitNote: "Neighbor posts are limited to about 8,192 characters.",
-      applyBothLabel: "Posts, comments, and replies"
+      limitNote: "Neighbor comments are limited to about 8,192 characters."
     },
     {
       id: "pickax",
       label: "Pickax",
-      blurb: "Posts, replies, and article editors on pickax.com",
+      blurb: "Replies and comments on pickax.com and pickax.app",
       hosts: ["pickax.com", "pickax.app"],
       matches: ["*://pickax.com/*", "*://*.pickax.com/*", "*://pickax.app/*", "*://*.pickax.app/*"],
-      limitNote: "No character cap is enforced here yet. An inline reply is treated as about 1,000 characters.",
-      applyBothLabel: "Posts and replies"
-    },
-    {
-      id: "facebook",
-      label: "Facebook",
-      blurb: "Posts, comments, and replies on facebook.com. Messenger and chats are skipped.",
-      hosts: ["facebook.com"],
-      matches: ["*://facebook.com/*", "*://*.facebook.com/*"],
-      limitNote: "Posts are about 63,206 characters. Comments are about 8,000.",
-      applyBothLabel: "Posts, comments, and replies"
+      limitNote: "No character cap is enforced here yet. An inline reply is treated as about 1,000 characters."
     },
     {
       id: "threads",
       label: "Threads",
-      blurb: "Posts and replies on threads.net and threads.com. Direct messages are skipped.",
+      blurb: "Replies and comments on threads.net and threads.com. Direct messages are skipped.",
       hosts: ["threads.net", "threads.com"],
       matches: ["*://threads.net/*", "*://*.threads.net/*", "*://threads.com/*", "*://*.threads.com/*"],
-      limitNote: "Posts are limited to 500 characters.",
-      applyBothLabel: "Posts and replies"
+      limitNote: "Replies are limited to 500 characters."
+    },
+    {
+      id: "tiktok",
+      label: "TikTok",
+      blurb: "Comments and replies on videos. Messages and upload captions are skipped.",
+      hosts: ["tiktok.com"],
+      matches: ["*://tiktok.com/*", "*://*.tiktok.com/*"],
+      limitNote: "Comments are limited to about 150 characters on many surfaces."
     },
     {
       id: "truthsocial",
       label: "Truth Social",
-      blurb: "Posts and replies on truthsocial.com. Direct messages are skipped.",
+      blurb: "Replies and comments on truthsocial.com. Direct messages are skipped.",
       hosts: ["truthsocial.com"],
       matches: ["*://truthsocial.com/*", "*://*.truthsocial.com/*"],
-      limitNote: "Posts are limited to about 1,000 characters. If the composer shows a different limit, that limit is used.",
-      applyBothLabel: "Posts and replies"
+      limitNote: "Replies are limited to about 1,000 characters. If the composer shows a different limit, that limit is used."
+    },
+    {
+      id: "x",
+      label: "X",
+      blurb: "Replies on x.com and twitter.com",
+      hosts: ["x.com", "twitter.com"],
+      matches: ["*://x.com/*", "*://*.x.com/*", "*://twitter.com/*", "*://*.twitter.com/*"],
+      limitNote: "Standard accounts allow 280 characters. Links count as 23. Longer Premium replies still get the signature when the length rule is set to warn."
+    },
+    {
+      id: "youtube",
+      label: "YouTube",
+      blurb: "Comments and replies on videos and Shorts. Live chat and Studio uploads are skipped.",
+      hosts: ["youtube.com"],
+      matches: ["*://youtube.com/*", "*://*.youtube.com/*"],
+      limitNote: "Comments are limited to about 10,000 characters."
     }
   ];
 
-  var BLOCKED_HOSTS = ["messenger.com", "instagram.com", "fb.com"];
+  var BLOCKED_HOSTS = ["messenger.com", "fb.com"];
 
   function api() {
     var scope = root;
@@ -150,9 +177,9 @@
   function defaultSiteRecord(id) {
     var off = !!OPT_IN_OFF[id];
     return {
-      applyWhen: off ? "off" : "both",
+      applyWhen: off ? "off" : "on",
       signature: "",
-      lastApplyWhen: "both"
+      lastApplyWhen: "on"
     };
   }
 
@@ -160,13 +187,13 @@
     var sites = {};
     for (var i = 0; i < SITES.length; i += 1) sites[SITES[i].id] = defaultSiteRecord(SITES[i].id);
     return {
-      version: 2,
+      version: 3,
       globalEnabled: true,
       useSameSignature: true,
       signature: "",
       separator: "blank-line",
       customSeparator: " \u2014 ",
-      replyPolicy: "all",
+      replyPolicy: "replies-only",
       lengthPolicy: "warn",
       manualShortcutEnabled: false,
       debug: false,
@@ -185,10 +212,30 @@
     return "both";
   }
 
+  function legacyToOnOff(value) {
+    if (value === "off" || value === "posts") return "off";
+    if (value === "on" || value === "replies" || value === "both") return "on";
+    return null;
+  }
+
   function validApply(value, allowInherit) {
     if (APPLY_WHENS.indexOf(value) >= 0) return value;
+    var mapped = legacyToOnOff(value);
+    if (mapped) return mapped;
     if (allowInherit && value === "inherit") return value;
     return null;
+  }
+
+  function migrateApplyWhenV3(value) {
+    if (value === "inherit") return "inherit";
+    var mapped = legacyToOnOff(value);
+    return mapped || "on";
+  }
+
+  function inheritDefaultOn(settings) {
+    var policy = settings && settings.replyPolicy ? settings.replyPolicy : "replies-only";
+    if (policy === "skip-replies" || policy === "posts") return "off";
+    return "on";
   }
 
   function normalizeShortcut(raw) {
@@ -212,28 +259,38 @@
   function migrateBuiltin(id, rawSite, globalReply, alreadyV2) {
     var signature = builtinSignatureFrom(rawSite);
     if (alreadyV2) {
-      var live = validApply(rawSite && rawSite.applyWhen, false) || (OPT_IN_OFF[id] ? "off" : "both");
+      var live = validApply(rawSite && rawSite.applyWhen, false) || (OPT_IN_OFF[id] ? "off" : "on");
       var remembered = validApply(rawSite && rawSite.lastApplyWhen, false);
-      if (!remembered || remembered === "off") remembered = live === "off" ? "both" : live;
+      if (!remembered || remembered === "off") remembered = live === "off" ? "on" : live;
       return { applyWhen: live, signature: signature, lastApplyWhen: remembered };
     }
-    var mapped = OPT_IN_OFF[id] ? "off" : "both";
-    var last = "both";
+    var mapped = OPT_IN_OFF[id] ? "off" : "on";
+    var last = "on";
     if (rawSite && typeof rawSite === "object") {
       var policy = rawSite.replyPolicy && rawSite.replyPolicy !== "inherit" ? rawSite.replyPolicy : globalReply;
       var fromPolicy = mapReplyPolicy(policy);
       if (rawSite.enabled === false) mapped = "off";
-      else mapped = fromPolicy;
-      last = fromPolicy === "off" ? "both" : fromPolicy;
+      else mapped = legacyToOnOff(fromPolicy) || "on";
+      last = mapped === "off" ? "on" : mapped;
     }
     if (OPT_IN_OFF[id]) {
       if (rawSite && typeof rawSite === "object" && rawSite.replyPolicy && rawSite.replyPolicy !== "inherit") {
-        var kept = mapReplyPolicy(rawSite.replyPolicy);
-        last = kept === "off" ? "both" : kept;
+        var kept = legacyToOnOff(mapReplyPolicy(rawSite.replyPolicy)) || "on";
+        last = kept === "off" ? "on" : kept;
       }
       mapped = "off";
     }
-    return { applyWhen: mapped, signature: signature, lastApplyWhen: last === "off" ? "both" : last };
+    return { applyWhen: mapped, signature: signature, lastApplyWhen: last === "off" ? "on" : last };
+  }
+
+  function finishSiteRecordV3(record) {
+    if (!record || typeof record !== "object") return record;
+    record.applyWhen = migrateApplyWhenV3(record.applyWhen);
+    if (record.lastApplyWhen && record.lastApplyWhen !== "off") {
+      record.lastApplyWhen = migrateApplyWhenV3(record.lastApplyWhen);
+    } else if (record.applyWhen !== "off") record.lastApplyWhen = record.applyWhen;
+    else record.lastApplyWhen = "on";
+    return record;
   }
 
   function anyOverride(raw) {
@@ -266,7 +323,7 @@
     var applyWhen = validApply(raw.applyWhen, true);
     if (!applyWhen) {
       if (raw.enabled === false) applyWhen = "off";
-      else if (raw.replyPolicy && raw.replyPolicy !== "inherit" && REPLY_POLICIES.indexOf(raw.replyPolicy) >= 0) applyWhen = mapReplyPolicy(raw.replyPolicy);
+      else if (raw.replyPolicy && raw.replyPolicy !== "inherit" && REPLY_POLICIES.indexOf(raw.replyPolicy) >= 0) applyWhen = legacyToOnOff(mapReplyPolicy(raw.replyPolicy)) || "inherit";
       else applyWhen = "inherit";
     }
     var replyPolicy = REPLY_POLICIES.indexOf(raw.replyPolicy) >= 0 || raw.replyPolicy === "inherit" ? raw.replyPolicy : "inherit";
@@ -312,8 +369,15 @@
       if (customSites.length >= 20) break;
     }
     var useSame = alreadyV2 && typeof raw.useSameSignature === "boolean" ? raw.useSameSignature : !anyOverride(raw);
+    for (var s in sites) {
+      if (Object.prototype.hasOwnProperty.call(sites, s)) finishSiteRecordV3(sites[s]);
+    }
+    for (var u = 0; u < customSites.length; u += 1) {
+      if (customSites[u].applyWhen !== "inherit") finishSiteRecordV3(customSites[u]);
+      else customSites[u].applyWhen = "inherit";
+    }
     return {
-      version: 2,
+      version: 3,
       globalEnabled: raw.globalEnabled !== false,
       useSameSignature: useSame,
       signature: clipSignature(raw.signature),
@@ -347,17 +411,20 @@
       if (list[i].id === siteId) custom = list[i];
     }
     if (!custom) return "off";
-    if (custom.applyWhen === "posts" || custom.applyWhen === "replies" || custom.applyWhen === "both" || custom.applyWhen === "off") return custom.applyWhen;
-    return mapReplyPolicy(settings.replyPolicy);
+    if (custom.applyWhen === "inherit") return "inherit";
+    return migrateApplyWhenV3(custom.applyWhen);
+  }
+
+  function effectiveOn(settings, siteId) {
+    var when = resolveApplyWhen(settings, siteId);
+    if (when === "inherit") when = inheritDefaultOn(settings);
+    return migrateApplyWhenV3(when) === "on";
   }
 
   function shouldApply(settings, siteId, isReply) {
     if (!settings || settings.globalEnabled === false) return false;
-    var when = resolveApplyWhen(settings, siteId);
-    if (when === "off") return false;
-    if (when === "posts" && isReply) return false;
-    if (when === "replies" && !isReply) return false;
-    return true;
+    if (!isReply) return false;
+    return effectiveOn(settings, siteId);
   }
 
   function signatureFor(settings, siteId) {
@@ -420,26 +487,43 @@
     return total;
   }
 
+  function urlSpans(text) {
+    var spans = [];
+    URL_PATTERN.lastIndex = 0;
+    var match;
+    while ((match = URL_PATTERN.exec(text))) {
+      spans.push({ start: match.index, end: match.index + match[0].length });
+    }
+    return spans;
+  }
+
+  function cutsInsideUrl(len, spans) {
+    for (var i = 0; i < spans.length; i += 1) {
+      if (len > spans[i].start && len < spans[i].end) return true;
+    }
+    return false;
+  }
+
   function trimToFit(body, separatorText, signature, maxLength, count) {
     var prefix = body + separatorText;
     if (count(prefix) >= maxLength) return null;
-    var chars = Array.from(signature);
-    var low = 1;
-    var high = chars.length;
-    var best = 0;
-    while (low <= high) {
-      var mid = (low + high) >> 1;
-      var candidate = chars.slice(0, mid).join("");
-      if (count(prefix + candidate) <= maxLength) {
-        best = mid;
-        low = mid + 1;
-      } else high = mid - 1;
+    var spans = urlSpans(signature);
+    var lengths = [];
+    var i;
+    for (i = signature.length; i >= 0; i -= 1) {
+      if (cutsInsideUrl(i, spans)) continue;
+      if (i > 0 && i < signature.length) {
+        var edge = signature.charAt(i - 1);
+        if (edge !== "\n" && !/\s/.test(edge)) continue;
+      }
+      lengths.push(i);
     }
-    if (best <= 0) return null;
-    var fitted = chars.slice(0, best).join("");
-    var word = fitted.replace(/\s+\S*$/u, "").trimEnd();
-    if (word && word !== fitted && count(prefix + word) <= maxLength) fitted = word;
-    return fitted.trimEnd() || null;
+    for (var j = 0; j < lengths.length; j += 1) {
+      var fitted = signature.slice(0, lengths[j]).trimEnd();
+      if (!fitted) continue;
+      if (count(prefix + fitted) <= maxLength) return fitted;
+    }
+    return null;
   }
 
   function lengthWarning(maxLength, actual) {
@@ -620,7 +704,7 @@
     var data = await storageGet("sync", SETTINGS_KEY);
     var raw = data ? data[SETTINGS_KEY] : null;
     if (!raw || typeof raw !== "object") return false;
-    if (Number(raw.version) < 2) return true;
+    if (Number(raw.version) < 3) return true;
     for (var i = 0; i < SITES.length; i += 1) {
       if (!raw.sites || !raw.sites[SITES[i].id]) return true;
     }
@@ -699,17 +783,18 @@
         return { error: "That does not look like a domain." };
       }
     }
-    if (blockedHost(text)) return { error: "Messenger and Instagram are not signed by this extension." };
+    if (blockedHost(text)) return { error: "Messenger cannot be signed by this extension." };
     if (findBuiltin(text)) return { error: "That site is already in the built-in list. Use its Apply when menu." };
     return { host: text, patterns: ["*://" + text + "/*", "*://*." + text + "/*"] };
   }
 
   function applyStatus(when) {
     if (when === "off") return "Off";
-    if (when === "posts") return "Posts only";
-    if (when === "replies") return "Replies only";
-    if (when === "inherit") return "Uses the extra-sites choice";
-    return "Posts and replies";
+    if (when === "inherit") return "Uses extra-sites default";
+    if (when === "on") return "On (replies and comments)";
+    var mapped = migrateApplyWhenV3(when);
+    if (mapped === "off") return "Off";
+    return "On (replies and comments)";
   }
 
   root.SMS = {

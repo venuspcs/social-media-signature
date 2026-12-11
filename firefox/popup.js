@@ -41,8 +41,9 @@
     var record = recordFor(id);
     if (!record) return;
     if (on) {
-      var restore = record.lastApplyWhen && record.lastApplyWhen !== "off" ? record.lastApplyWhen : (record.applyWhen === "inherit" ? "inherit" : "both");
-      if (settings.sites[id] && restore === "inherit") restore = "both";
+      var restore = record.lastApplyWhen && record.lastApplyWhen !== "off" ? record.lastApplyWhen : (record.applyWhen === "inherit" ? "inherit" : "on");
+      if (settings.sites[id] && restore === "inherit") restore = "on";
+      if (restore !== "inherit" && restore !== "off") restore = "on";
       record.applyWhen = restore;
       record.enabled = true;
     } else {
@@ -87,7 +88,7 @@
       signatureLabel.textContent = "Signature";
       signatureNote.textContent = "Per-site signatures are edited on the options page. This box is the main signature.";
     }
-    if (!host) currentSite.textContent = "Signature is added when you post.";
+    if (!host) currentSite.textContent = "Signature is added when you reply or comment.";
     else if (here && settings.globalEnabled !== false && checked(here.id)) currentSite.textContent = "Active on this site · " + SMS.applyStatus(SMS.resolveApplyWhen(settings, here.id));
     else if (here) currentSite.textContent = here.label + " is turned off.";
     else currentSite.textContent = host + " is not a selected site.";

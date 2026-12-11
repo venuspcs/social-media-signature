@@ -13,7 +13,7 @@
         <img src="icons/icon48.png" width="48" height="48" alt="" />
         <div>
           <h1>Social Media Signature Tool</h1>
-          <p class="lede">Your signature is added when you press the site’s post button, or when you use that site’s submit shortcut. Opening a composer leaves the text alone.</p>
+          <p class="lede">Your signature is added when you press Reply, Comment, or Post on a reply or comment, or when you use that site’s submit shortcut. New posts and DMs are never signed.</p>
           <p class="lede">The toolbar badge reads ON or OFF, the same as the master switch.</p>
         </div>
       </header>
@@ -80,7 +80,7 @@
             <button type="button" class="ghost" id="select-none">Clear all</button>
           </span>
         </div>
-        <p class="hint">Choose when each site gets a signature. Select all sets every site to posts and replies. Clear all turns every site off. Comments count as replies.</p>
+        <p class="hint">Turn each site on or off for replies and comments. Select all turns every site on. Clear all turns every site off.</p>
         <div id="site-list"></div>
       </section>
 
@@ -95,13 +95,8 @@
       </section>
 
       <section class="card">
-        <h2>Extra sites</h2>
-        <p class="hint">This choice applies only to extra sites whose Apply when menu says “Use the extra-sites choice.” X, Facebook, Threads, Truth Social, Nextdoor, and Pickax use their own menus above.</p>
-        <div class="choices" id="reply-policy">
-          <label><input type="radio" name="reply" value="all" /> Posts, comments, and replies</label>
-          <label><input type="radio" name="reply" value="skip-replies" /> Posts only</label>
-          <label><input type="radio" name="reply" value="replies-only" /> Replies and comments only</label>
-        </div>
+        <h2>Extra sites default</h2>
+        <p class="hint">Sites you add below can follow the built-in site switches, or stay on “Use extra-sites default.” That default is replies and comments only; it still comes from older “posts only” choices if you had them.</p>
       </section>
 
       <section class="card">
@@ -124,7 +119,7 @@
 
       <section class="card">
         <h2>Add a site</h2>
-        <p class="hint">The browser will ask permission for that domain only. The extension then watches its post, reply, and comment buttons. Enter stays a new line unless you say that site submits with Enter. Ctrl or Cmd+Enter always counts as submit. Messenger and Instagram cannot be added.</p>
+        <p class="hint">The browser will ask permission for that domain only. The extension then watches reply and comment buttons on that domain. Enter stays a new line unless you say that site submits with Enter. Ctrl or Cmd+Enter always counts as submit. Messenger cannot be added.</p>
         <div id="custom-list"></div>
         <p id="custom-empty" class="hint">No extra sites yet.</p>
         <div class="grid-2">
@@ -150,7 +145,7 @@
       <section class="card privacy">
         <h2>Privacy</h2>
         <p>The signature and these switches stay in browser sync storage when they fit. If five long signatures would pass the browser’s per-item sync limit, the signature text is kept in local storage on this device instead, and the note at the top of this page says so. If you are signed into the browser, the browser vendor may sync the settings that still fit. This extension does not run a server, send analytics, or read posts for any other purpose.</p>
-        <p>The extension runs on X, Facebook, Threads, Truth Social, Nextdoor, and Pickax, plus any domain you add. It does not run on Messenger. Direct messages, chats, and Grok conversations are not signed.</p>
+        <p>The extension runs on Facebook, Instagram, LinkedIn, Nextdoor, Pickax, Threads, TikTok, Truth Social, X, YouTube, plus any domain you add. It does not run on Messenger. Direct messages, chats, and Grok conversations are not signed.</p>
         <p>Post text is read on your device at the moment you submit, so the signature is not added twice and so length limits can be respected. It is not saved.</p>
         <p id="save-status" class="status" aria-live="polite"></p>
       </section>

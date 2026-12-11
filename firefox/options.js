@@ -42,12 +42,10 @@
     preview.textContent = plan.action === "insert" ? plan.combined : "Your post";
   }
 
-  function applyOptions(site, bothLabel) {
+  function applyOptions() {
     return [
       ["off", "Off"],
-      ["posts", "Posts only"],
-      ["replies", "Replies only"],
-      ["both", bothLabel || "Posts and replies"]
+      ["on", "On (replies and comments)"]
     ];
   }
 
@@ -70,7 +68,7 @@
       var applyCaption = document.createElement("span");
       applyCaption.textContent = "Apply when";
       var apply = document.createElement("select");
-      applyOptions(site, site.applyBothLabel).forEach(function (pair) {
+      applyOptions().forEach(function (pair) {
         var option = document.createElement("option");
         option.value = pair[0];
         option.textContent = pair[1];
@@ -78,7 +76,7 @@
       });
       apply.value = record.applyWhen;
       apply.addEventListener("change", function () {
-        if (apply.value !== "off") record.lastApplyWhen = apply.value;
+        if (apply.value !== "off") record.lastApplyWhen = apply.value === "on" ? "on" : apply.value;
         record.applyWhen = apply.value;
         settings.sites[site.id] = record;
         saveNow();
@@ -127,11 +125,9 @@
       caption.textContent = "Apply when";
       var apply = document.createElement("select");
       [
-        ["inherit", "Use the extra-sites choice"],
+        ["inherit", "Use extra-sites default"],
         ["off", "Off"],
-        ["posts", "Posts only"],
-        ["replies", "Replies only"],
-        ["both", "Posts, comments, and replies"]
+        ["on", "On (replies and comments)"]
       ].forEach(function (pair) {
         var option = document.createElement("option");
         option.value = pair[0];
@@ -188,8 +184,6 @@
     customSeparatorField.classList.toggle("hidden", settings.separator !== "custom");
     manual.checked = settings.manualShortcutEnabled === true;
     debugBox.checked = settings.debug === true;
-    var reply = document.querySelector('input[name="reply"][value="' + settings.replyPolicy + '"]');
-    if (reply) reply.checked = true;
     var length = document.querySelector('input[name="length"][value="' + settings.lengthPolicy + '"]');
     if (length) length.checked = true;
     quotaNote.classList.toggle("hidden", settings.signaturesStoredLocally !== true);
@@ -284,13 +278,6 @@
     paintPreview();
     saveSoon();
   });
-  document.querySelectorAll('input[name="reply"]').forEach(function (node) {
-    node.addEventListener("change", function () {
-      if (rendering) return;
-      settings.replyPolicy = selected("reply");
-      saveNow();
-    });
-  });
   document.querySelectorAll('input[name="length"]').forEach(function (node) {
     node.addEventListener("change", function () {
       if (rendering) return;
@@ -310,12 +297,12 @@
   });
   document.querySelector("#select-all").addEventListener("click", function () {
     SMS.SITES.forEach(function (site) {
-      settings.sites[site.id].applyWhen = "both";
-      settings.sites[site.id].lastApplyWhen = "both";
+      settings.sites[site.id].applyWhen = "on";
+      settings.sites[site.id].lastApplyWhen = "on";
     });
     settings.customSites.forEach(function (site) {
-      site.applyWhen = "both";
-      site.lastApplyWhen = "both";
+      site.applyWhen = "on";
+      site.lastApplyWhen = "on";
       site.enabled = true;
     });
     paint();
