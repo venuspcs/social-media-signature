@@ -595,7 +595,7 @@ var __smsSkip = function (event) {
     return !!(anchor && (anchor === element || element.contains(anchor)));
   }
 
-  var FAIL_SAFE_TOAST = "The signature could not be added safely. Your text was not changed.";
+  var FAIL_SAFE_TOAST = "The signature cannot go in safely. Your text stays as you wrote it.";
 
   function insertRichText(element, text) {
     if (!caretCollapsedAtEnd(element)) return false;
@@ -610,7 +610,9 @@ var __smsSkip = function (event) {
   function setNativeValue(element, value) {
     var proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     var descriptor = Object.getOwnPropertyDescriptor(proto, "value");
-    if (element._valueTracker && element._valueTracker.setValue) element._valueTracker.setValue(value);
+    /* Leave any React value tracker alone: it must still hold the previous value,
+       or React sees no change and ignores the input event (page world only; an
+       extension's isolated world cannot see the tracker). */
     if (descriptor && descriptor.set) descriptor.set.call(element, value);
     else element.value = value;
     try {
@@ -872,11 +874,12 @@ var __smsSkip = function (event) {
     var gaveUp = giveUp.get(composer.element);
     if (gaveUp && Date.now() - gaveUp < 60000) return { action: "skip", reason: "gave-up" };
     var signature = SMS.signatureFor(state, adapter.id);
+    var body = readComposerText(composer.element);
     var stamp = recent.get(composer.element);
-    if (stamp && Date.now() - stamp.at < 1500 && stamp.signature === signature) {
+    if (stamp && Date.now() - stamp.at < 1500 && stamp.signature === signature &&
+        SMS.linkGuard(body, signature, collectLinkHrefs(composer.element)).action === "allow") {
       return { action: "skip", reason: "already-present" };
     }
-    var body = readComposerText(composer.element);
     return SMS.planInsertion({
       body: body,
       signature: signature,
@@ -884,8 +887,207 @@ var __smsSkip = function (event) {
       customSeparator: state.customSeparator,
       maxLength: composer.maxLength,
       lengthPolicy: state.lengthPolicy,
-      count: function (value) { return SMS.countLength(value, !!composer.urlWeight); }
+      count: function (value) { return SMS.countLength(value, !!composer.urlWeight); },
+      extraUrls: collectLinkHrefs(composer.element)
     });
+  }
+
+
+  /* ---- Link guard wiring (1.4.4) ----
+     shared.js decides; this part only reads the composer, hands over link
+     hrefs the editor splits across elements, and takes a signature back
+     out when a foreign link shows up after it. The user's own text and
+     media are never touched: image removal only runs on a picture this
+     extension attached itself (an imgMarks entry in "attached" state). */
+  function collectLinkHrefs(element) {
+    var hrefs = [];
+    try {
+      if (!element || !element.querySelectorAll) return hrefs;
+      element.querySelectorAll("a[href]").forEach(function (anchor) {
+        var href = anchor.getAttribute("href") || "";
+        var shown = String(anchor.textContent || "").trim();
+        if (/^[@#]/.test(shown)) return;
+        if (/^(https?:)?\/\//i.test(href)) hrefs.push(href);
+      });
+    } catch (err) {}
+    return hrefs;
+  }
+
+  function foreignGuardFor(composer, adapter) {
+    var signature = SMS.signatureFor(state, adapter.id);
+    return SMS.linkGuard(readComposerText(composer.element), signature, collectLinkHrefs(composer.element));
+  }
+
+  function signatureImageMark(adapter, element) {
+    try {
+      var scope = xScopeFor(adapter.id, element);
+      var mark = imgMarkFor(element, scope);
+      return mark && mark.state === "attached" ? { mark: mark, scope: scope } : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function removeSignatureImage(adapter, element) {
+    var found = signatureImageMark(adapter, element);
+    if (!found) return true;
+    var scope = found.scope;
+    var hasMedia = function () {
+      return adapter.id === "x" ? xHasMedia(scope, element) : imgHasMedia(scope);
+    };
+    if (!hasMedia()) { found.mark.state = "removed"; return true; }
+    var button = scope && scope.querySelector
+      ? scope.querySelector("[data-testid='removeMedia'], [aria-label*='Remove media' i], [aria-label*='Remove photo' i], [aria-label*='Remove image' i], [aria-label*='Remove attachment' i]")
+      : null;
+    if (!button) return false;
+    try { button.click(); } catch (err) { return false; }
+    var until = Date.now() + 1500;
+    while (Date.now() < until && hasMedia()) await sleep(80);
+    if (!hasMedia()) { found.mark.state = "removed-by-link"; return true; }
+    return false;
+  }
+
+  /* Select the last count rendered characters of a contenteditable, walking
+     text nodes backwards, so only the signature suffix is deleted and the
+     editor keeps the user's own formatting and entities. */
+  function selectTextSuffix(element, count) {
+    var doc = element.ownerDocument;
+    var view = doc.defaultView || window;
+    if (!doc.createTreeWalker || !view.getSelection) return false;
+    var nodes = [];
+    var walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      var parent = walker.currentNode.parentElement;
+      if (parent && !isDecorator(parent)) nodes.push(walker.currentNode);
+    }
+    var remaining = count;
+    var startNode = null;
+    var startOffset = 0;
+    for (var i = nodes.length - 1; i >= 0 && remaining > 0; i -= 1) {
+      var value = String(nodes[i].nodeValue || "");
+      var take = Math.min(remaining, value.length);
+      remaining -= take;
+      startNode = nodes[i];
+      startOffset = value.length - take;
+    }
+    if (!startNode || remaining > 0 || !nodes.length) return false;
+    var range = doc.createRange();
+    range.setStart(startNode, startOffset);
+    var last = nodes[nodes.length - 1];
+    range.setEnd(last, String(last.nodeValue || "").length);
+    var selection = view.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  }
+
+  function signatureGone(element, cleaned, signature) {
+    var now = readComposerText(element);
+    if (SMS.stripSignature(now, signature).removed) return false;
+    return squashText(now) === squashText(cleaned);
+  }
+
+  async function removeSignatureText(element, cleaned, signature) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      setNativeValue(element, cleaned);
+      return signatureGone(element, cleaned, signature);
+    }
+    var current = readComposerText(element);
+    element.focus();
+    /* Targeted suffix delete first: the rendered draft is the cleaned text
+       plus the signature, so delete exactly that many rendered characters.
+       Block breaks read as newlines but hold no text characters, so count
+       only what sits in text nodes. */
+    if (current.indexOf(cleaned) === 0 && current.length > cleaned.length) {
+      var suffix = current.slice(cleaned.length);
+      var chars = suffix.replace(/\n/g, "").length;
+      if (chars > 0 && selectTextSuffix(element, chars)) {
+        var deleted = false;
+        try { deleted = document.execCommand("delete"); } catch (err) {}
+        if (!deleted) dispatchInput(element, "deleteContentBackward", null);
+        await sleep(60);
+        if (signatureGone(element, cleaned, signature)) return true;
+      }
+    }
+    /* Fallback: rewrite the whole draft with the cleaned text through the
+       same paste path insertion uses, then verify word for word. */
+    try {
+      selectAll(element);
+      if (cleaned) insertTextChunk(element, cleaned);
+      else { try { document.execCommand("delete"); } catch (err3) {} }
+      await sleep(60);
+      if (signatureGone(element, cleaned, signature)) return true;
+    } catch (err) {}
+    if (editorKind(element) === "other") {
+      try { element.textContent = cleaned; } catch (err2) {}
+      dispatchInput(element, "insertText", null);
+      await sleep(60);
+      return signatureGone(element, cleaned, signature);
+    }
+    return signatureGone(element, cleaned, signature);
+  }
+
+  var linkGuardBusy = new WeakSet();
+  var foreignReplay = new WeakMap();
+
+  async function stripSignatureForForeignLink(adapter, composer) {
+    var element = composer.element;
+    if (linkGuardBusy.has(element)) return false;
+    var guard = foreignGuardFor(composer, adapter);
+    if (guard.action === "allow") return true;
+    if (guard.action === "suppress") {
+      /* No signature text to take out, but a signature picture from an
+         earlier manual insert or early attach still comes back. */
+      return removeSignatureImage(adapter, element);
+    }
+    linkGuardBusy.add(element);
+    try {
+      var signature = SMS.signatureFor(state, adapter.id);
+      var textOk = await removeSignatureText(element, guard.cleanedBody, signature);
+      var imageOk = await removeSignatureImage(adapter, element);
+      recent.delete(element);
+      diag("link-guard", { adapter: adapter.id, outcome: textOk && imageOk ? "signature-removed" : "removal-incomplete", textOk: textOk, imageOk: imageOk, foreign: guard.foreign.length });
+      return textOk && imageOk;
+    } catch (err) {
+      diag("link-guard-error", { adapter: adapter.id, message: String(err && err.message || err) });
+      return false;
+    } finally {
+      linkGuardBusy.delete(element);
+    }
+  }
+
+  /* Live watch: a link typed or pasted after the signature is already in
+     the draft takes the signature back out right away, so the other site's
+     preview card is the one that shows. Deleting the link before sending
+     needs no undo here: the next submit signs as usual. */
+  var linkGuardTimers = new WeakMap();
+
+  function onDraftInput(event) {
+    try {
+      if (!ready || disposed) return;
+      var adapter = currentAdapter();
+      if (!adapter) return;
+      var target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      var composer = adapter.findComposer({ event: event, element: target, lastFocused: target });
+      if (!composer || !composer.element || !composer.isReply) return;
+      if (!SMS.shouldApply(state, adapter.id, true)) return;
+      var element = composer.element;
+      /* Cheap pre-check so ordinary typing costs one text read: the watcher
+         only matters when the signature text or a signature picture is
+         already in the draft. Suppression alone is a submit-time decision. */
+      var sigText = SMS.signatureFor(state, adapter.id);
+      var sigInDraft = sigText && squashText(readComposerText(element)).indexOf(squashText(sigText)) >= 0;
+      if (!sigInDraft && !signatureImageMark(adapter, element)) return;
+      var old = linkGuardTimers.get(element);
+      if (old) window.clearTimeout(old);
+      linkGuardTimers.set(element, window.setTimeout(function () {
+        linkGuardTimers.delete(element);
+        if (!element.isConnected || linkGuardBusy.has(element)) return;
+        var guard = foreignGuardFor(composer, adapter);
+        if (guard.action === "remove-signature") stripSignatureForForeignLink(adapter, composer);
+      }, 350));
+    } catch (err) {}
   }
 
   function nextFrame() {
@@ -1074,7 +1276,7 @@ var __smsSkip = function (event) {
       }
       if (result.verdict === "flat") {
         guard.structure = structure(element);
-        toast("The signature went in without its line breaks, so the post was not sent. Fix the lines, or press Post again to send it as it is.");
+        toast("The signature goes in without its line breaks, so the post is not sent. Fix the lines, or press Post again to send it as it is.");
         giveUp.set(element, Date.now());
         diag("guard", Object.assign({ outcome: "blocked-flat" }, guard));
         log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
@@ -1090,16 +1292,16 @@ var __smsSkip = function (event) {
         guard.after = textInfo(readComposerText(element));
         if (!restored) {
           diag("guard", Object.assign({ outcome: "blocked-restore-failed" }, guard));
-          toast("Post was stopped because your text could not be restored safely.");
+          toast("The post stops because your text cannot be restored safely.");
           log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
           return;
         }
         diag("guard", Object.assign({ outcome: "restored-unsigned" }, guard));
-        toast("The signature was not added. Your reply was put back and will send as you wrote it.");
+        toast("The signature is not added. Your reply is back and sends as you wrote it.");
       } else if (result.verdict !== "unchanged") {
         giveUp.set(element, Date.now());
         diag("guard", Object.assign({ outcome: "blocked-partial", verdict: result.verdict }, guard));
-        toast("The signature did not go in cleanly. Your text was not changed and the post was not sent. Press Post again to send it as it is.");
+        toast("The signature does not go in cleanly. Your text stays as you wrote it and the post is not sent. Press Post again to send it as it is.");
         log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element), button: buttonHook(button) });
         return;
       } else {
@@ -1140,6 +1342,7 @@ var __smsSkip = function (event) {
       await sleep(50);
       target = refindButton(target, element);
     }
+    if (!target && /(^|\.)facebook\.com$/.test(location.hostname || "")) target = fbLiveButton(button, element);
     if (!target) {
       diag("replay-failed", { reason: "no-button" });
       toast("The signature is in. Press the button to send.");
@@ -1202,6 +1405,11 @@ var __smsSkip = function (event) {
 
   function makeProceed(event, viaKeyboard, element, button) {
     return function () {
+      var relink = { composer: { element: element }, button: button };
+      xRelinkMatch(relink);
+      element = relink.composer.element;
+      button = relink.button;
+      xReminderArm({ composer: { element: element }, button: button }, event, viaKeyboard);
       if (viaKeyboard) {
         var again = new KeyboardEvent("keydown", {
           key: event.key,
@@ -1301,8 +1509,38 @@ var __smsSkip = function (event) {
       button: buttonHook(match.button),
       body: textInfo(readComposerText(match.composer.element))
     });
+    if (plan.action === "remove-signature" || plan.reason === "foreign-link") {
+      /* Foreign link in the draft: add nothing, take back any signature
+         text/image already in, then release the user's own submit once.
+         The replay carries a short bypass so it is not held a second time. */
+      var replayedAt = foreignReplay.get(match.composer.element);
+      if (replayedAt && Date.now() - replayedAt < 3000) return;
+      if (plan.action !== "remove-signature" && !signatureImageMark(adapter, match.composer.element)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      arm(match.button);
+      var proceedForeign = makeProceed(event, viaKeyboard, match.composer.element, match.button);
+      stripSignatureForForeignLink(adapter, match.composer).then(function (ok) {
+        disarm(match.button);
+        if (ok) {
+          foreignReplay.set(match.composer.element, Date.now());
+          proceedForeign();
+        } else {
+          toast("The signature stays in this draft because it does not come out cleanly. Take it out by hand, then press Post again. Your link and your text stay as they are.");
+        }
+      });
+      return;
+    }
     if (plan.action !== "insert") {
       showPlanWarning(plan);
+      if (plan.reason === "already-present") {
+        fbAttachBeforeSubmit(adapter, match.composer).then(function () {
+          return imgAttach(adapter, match.composer, viaKeyboard ? null : match.button, event, viaKeyboard, readComposerText(match.composer.element));
+        }).then(function (held) {
+          if (held) imgReplay(event, viaKeyboard, match);
+          else if (event && adapter.id === "x") xReminderArm(match, event, viaKeyboard);
+        });
+      }
       return;
     }
     var element = match.composer.element;
@@ -1310,10 +1548,22 @@ var __smsSkip = function (event) {
     var signature = SMS.signatureFor(state, adapter.id);
     var tried = [];
     var threw = false;
+    var imgSyncHold = false;
+    if (IMGAPI && IMGAPI.imageFor(state, images, adapter.id) && match.composer.isReply && SMS.shouldApply(state, adapter.id, true) && editorKind(element) !== "lexical") {
+      event.preventDefault();
+      event.stopPropagation();
+      arm(match.button);
+      imgSyncHold = true;
+    }
     if (editorKind(element) === "lexical") {
       event.preventDefault();
       event.stopPropagation();
-      finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, makeProceed(event, viaKeyboard, element, match.button), tried);
+      var lexProceed = makeProceed(event, viaKeyboard, element, match.button);
+      finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, function () {
+        fbAttachBeforeSubmit(adapter, match.composer).then(function () {
+          return imgAttach(adapter, match.composer, match.button, null, viaKeyboard, readComposerText(element).trim() ? readComposerText(element) : original + plan.insertion);
+        }).then(lexProceed, lexProceed);
+      }, tried);
       return;
     }
     try {
@@ -1329,12 +1579,26 @@ var __smsSkip = function (event) {
       showPlanWarning(plan);
       diag("guard", { adapter: adapter.id, outcome: "signed", sync: true, tried: tried.join(",") });
       log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element), button: buttonHook(match.button) });
+      if (imgSyncHold) {
+        fbAttachBeforeSubmit(adapter, match.composer).then(function () {
+          return imgAttach(adapter, match.composer, match.button, null, viaKeyboard, readComposerText(element).trim() ? readComposerText(element) : original + plan.insertion);
+        }).then(function () {
+          disarm(match.button);
+          imgReplay(event, viaKeyboard, match);
+        });
+        return;
+      }
       if (!viaKeyboard) watchLostClick(adapter, match.button, element, signature);
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, makeProceed(event, viaKeyboard, element, match.button), tried);
+    var laterProceed = makeProceed(event, viaKeyboard, element, match.button);
+    finishLater(adapter, match.button, element, original, plan.insertion, signature, plan, function () {
+      fbAttachBeforeSubmit(adapter, match.composer).then(function () {
+        return imgAttach(adapter, match.composer, match.button, null, viaKeyboard, readComposerText(element).trim() ? readComposerText(element) : original + plan.insertion);
+      }).then(laterProceed, laterProceed);
+    }, tried);
   }
 
   function enterSubmits(event, behavior) {
@@ -1405,6 +1669,10 @@ var __smsSkip = function (event) {
     var composer = adapter.findComposer({ element: focused, lastFocused: focused || lastFocused });
     if (!composer) return { ok: false, reason: "composer" };
     var plan = planFor(composer, adapter);
+    if (plan.action === "remove-signature" || plan.reason === "foreign-link") {
+      await stripSignatureForForeignLink(adapter, composer);
+      return { ok: false, reason: "foreign-link" };
+    }
     if (plan.action !== "insert") return { ok: false, reason: plan.reason || "ignored" };
     var element = composer.element;
     var original = readComposerText(element);
@@ -1422,18 +1690,20 @@ var __smsSkip = function (event) {
       markPresent(element, signature);
       showPlanWarning(plan);
       log("verify", { adapter: adapter.id, ok: true, restored: false, composer: composerHook(element) });
+      await fbAttachBeforeSubmit(adapter, composer);
+      await imgAttach(adapter, composer, null, null, false, readComposerText(element));
       return { ok: true };
     }
     if (result.verdict === "flat") {
       collapseCaret(element);
-      toast("The signature went in without its line breaks. Your text was kept.");
+      toast("The signature goes in without its line breaks. Your text stays as you wrote it.");
       log("verify", { adapter: adapter.id, ok: false, restored: false, composer: composerHook(element) });
       return { ok: false, reason: "flat" };
     }
     var restoredManual = false;
     if (!originalTextIntact(result.text, original)) restoredManual = rewriteUserOriginal(element, original);
     collapseCaret(element);
-    toast(restoredManual ? "The signature was not added. Your text was put back." : FAIL_SAFE_TOAST);
+    toast(restoredManual ? "The signature is not added. Your text is back as you wrote it." : FAIL_SAFE_TOAST);
     log("verify", { adapter: adapter.id, ok: false, restored: restoredManual, composer: composerHook(element) });
     return { ok: false, reason: "rejected" };
   }
@@ -2127,6 +2397,1189 @@ var __smsSkip = function (event) {
     attached = [];
   }
 
+
+  /* ---- X composer scope on the real reply box (private 1.4.3) ----
+     On Richard's real X reply box (/compose/post, narrow layout) the editor is
+     nested more than 16 levels deep and the file input sits outside the
+     composer, so imgScope fell back to the editor's parent: a tiny scope that
+     never held the picture. The picture still attached (by paste), but it was
+     never "seen", so the description step and the reminder step both stopped.
+     These helpers are used on X only; other sites keep imgScope. */
+  function xEditorNodes() {
+    return Array.prototype.filter.call(document.querySelectorAll("[data-testid^='tweetTextarea_']"), function (n) {
+      return String(n.getAttribute("data-testid") || "").indexOf("dm") < 0;
+    });
+  }
+
+  function xSameComposer(node, element) {
+    return node === element || node.contains(element) || element.contains(node);
+  }
+
+  function xHasOtherEditor(root, element) {
+    var eds = xEditorNodes();
+    for (var i = 0; i < eds.length; i += 1) {
+      if (root.contains(eds[i]) && !xSameComposer(eds[i], element)) return true;
+    }
+    return false;
+  }
+
+  /* Media that belongs to a post (the original post, the timeline), not to a composer. */
+  function xInPost(node, element) {
+    var art = node.closest && node.closest("article");
+    return !!(art && !(element && art.contains(element)));
+  }
+
+  function xMediaSel() {
+    return "[data-testid='attachments'], [data-testid='altTextWrapper'], [data-testid='removeMedia'], [aria-label*='Remove media' i], img, video";
+  }
+
+  function xIsComposerMedia(n, element) {
+    if (xInPost(n, element)) return false;
+    var tag = n.tagName;
+    if (tag === "IMG" || tag === "VIDEO") {
+      var src = n.currentSrc || "";
+      var attr = n.getAttribute("src") || "";
+      return /^(blob:|data:image)/i.test(src) || /^(blob:|data:image)/i.test(attr);
+    }
+    return true;
+  }
+
+  function xComposerMediaNodes(root, element) {
+    var out = [];
+    if (!root || !root.querySelectorAll) return out;
+    var nodes = root.querySelectorAll(xMediaSel());
+    for (var i = 0; i < nodes.length; i += 1) if (xIsComposerMedia(nodes[i], element)) out.push(nodes[i]);
+    return out;
+  }
+
+  function xHasMedia(scope, element) {
+    return xComposerMediaNodes(scope, element).length > 0;
+  }
+
+  /* Largest ancestor of the editor that holds no other composer. */
+  function xComposerLimit(element) {
+    var node = element;
+    var limit = element;
+    while (node && node !== document.body && node !== document.documentElement) {
+      if (xHasOtherEditor(node, element)) break;
+      limit = node;
+      node = node.parentElement;
+    }
+    return limit;
+  }
+
+  function xComposeScope(element) {
+    if (!element) return element;
+    var limit = xComposerLimit(element);
+    var node = element;
+    var withInput = null;
+    while (node) {
+      if (xComposerMediaNodes(node, element).length) return node;
+      if (!withInput && node.querySelector && node.querySelector("input[type='file']")) withInput = node;
+      if (node === limit) break;
+      node = node.parentElement;
+    }
+    return withInput || limit || element;
+  }
+
+  function xEditorDepth(element) {
+    var d = 0;
+    var n = element;
+    while (n && n.parentElement) { d += 1; n = n.parentElement; }
+    return d;
+  }
+
+  function xScopeFor(siteId, element) {
+    return siteId === "x" ? xComposeScope(element) : imgScope(siteId, element);
+  }
+
+  function xVisibleEditors() {
+    var eds = xEditorNodes();
+    var live = [];
+    for (var i = 0; i < eds.length; i += 1) {
+      var e = eds[i];
+      var box = e.isContentEditable ? e : e.querySelector("[contenteditable='true']");
+      if (box && xVisible(box) && live.indexOf(box) < 0) live.push(box);
+    }
+    return live;
+  }
+
+  /* The composer he started in, remembered while its editor is still on the page:
+     the dialog that holds it (pop-up reply) and its ancestors (inline reply). When
+     X rebuilds the editor, the rebuilt one is looked for inside the nearest of
+     those that is still on the page. */
+  var xEditorHome = null;
+  function xNoteEditorHome(ed) {
+    if (!ed || !ed.isConnected) return;
+    var dlg = ed.closest("[role='dialog'], [aria-modal='true']");
+    if (dlg && dlg.id === "xar-hover-card") dlg = null;
+    var chain = [];
+    var n = ed.parentElement;
+    while (n && n !== document.body && n !== document.documentElement) { chain.push(n); n = n.parentElement; }
+    xEditorHome = { dialog: dlg, chain: chain };
+  }
+
+  function xEditorsIn(root, live) {
+    var out = [];
+    for (var i = 0; i < live.length; i += 1) if (root.contains(live[i])) out.push(live[i]);
+    return out;
+  }
+
+  function xDialogOnTop(dialogs) {
+    var best = null;
+    var bestZ = -Infinity;
+    for (var i = 0; i < dialogs.length; i += 1) {
+      var z = 0;
+      var n = dialogs[i];
+      while (n && n !== document.documentElement) {
+        var zi = parseInt(window.getComputedStyle(n).zIndex, 10);
+        if (!isNaN(zi)) { z = zi; break; }
+        n = n.parentElement;
+      }
+      /* later in the page wins a tie */
+      if (z >= bestZ) { best = dialogs[i]; bestZ = z; }
+    }
+    return best;
+  }
+
+  /* Wide desktop: the reply pop-up sits over the post page, which has its own
+     inline reply editors, so more than one editor is visible. The editor in the
+     topmost open dialog wins; for an inline reply, the one in the composer he
+     started in. If it is still ambiguous, null: nothing is touched. */
+  function xLiveEditor(old) {
+    if (old && old.isConnected) { xNoteEditorHome(old); return old; }
+    /* While the description screen is up his reply box is off the page: any
+       editor visible now belongs to another composer. */
+    if (xAltScreenOpen()) return null;
+    var live = xVisibleEditors();
+    if (live.length === 1) { xNoteEditorHome(live[0]); return live[0]; }
+    if (!live.length) return null;
+    if (xEditorHome && xEditorHome.dialog) {
+      if (!xEditorHome.dialog.isConnected || !xVisible(xEditorHome.dialog)) return null;
+      var inOwn = xEditorsIn(xEditorHome.dialog, live);
+      if (inOwn.length !== 1) return null;
+      xNoteEditorHome(inOwn[0]);
+      return inOwn[0];
+    }
+    var dialogs = [];
+    var all = document.querySelectorAll("[role='dialog'], [aria-modal='true']");
+    for (var d = 0; d < all.length; d += 1) {
+      var dlg = all[d];
+      if (dlg.id === "xar-hover-card" || !xVisible(dlg)) continue;
+      if (xEditorsIn(dlg, live).length && dialogs.indexOf(dlg) < 0) dialogs.push(dlg);
+    }
+    if (dialogs.length) {
+      /* Started in an inline reply: a dialog with an editor on top of it is not his. */
+      if (xEditorHome) return null;
+      var top = xDialogOnTop(dialogs);
+      var inTop = xEditorsIn(top, live);
+      for (var k = 0; k < dialogs.length; k += 1) if (dialogs[k] !== top && !top.contains(dialogs[k]) && !dialogs[k].contains(top)) return null;
+      if (inTop.length !== 1) return null;
+      xNoteEditorHome(inTop[0]);
+      return inTop[0];
+    }
+    if (xEditorHome) {
+      for (var c = 0; c < xEditorHome.chain.length; c += 1) {
+        var anc = xEditorHome.chain[c];
+        if (!anc.isConnected) continue;
+        var inAnc = xEditorsIn(anc, live);
+        if (inAnc.length === 1) { xNoteEditorHome(inAnc[0]); return inAnc[0]; }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function xLiveReplyButton(editor) {
+    if (!editor) return null;
+    var limit = xComposerLimit(editor);
+    var btns = limit.querySelectorAll("[data-testid='tweetButton'], [data-testid='tweetButtonInline']");
+    for (var i = 0; i < btns.length; i += 1) if (xVisible(btns[i])) return btns[i];
+    return null;
+  }
+
+  /* The description screen replaces the reply box; afterwards the editor is a
+     new node. Tie this composer's image mark to the new nodes so the picture
+     is never attached a second time. */
+  function xRetieMarks(oldElement, live) {
+    if (!live) return;
+    var scope = xComposeScope(live);
+    for (var i = 0; i < imgMarks.length; i += 1) {
+      var m = imgMarks[i];
+      if (m.element === oldElement || (oldElement && !m.element.isConnected && m.state !== "skipped-user-media" && !imgMarkFor(live, scope))) {
+        m.element = live;
+        m.scope = scope;
+      }
+    }
+  }
+
+  function xRelinkMatch(match) {
+    try {
+      if (!match || !match.composer || !xOnX()) return;
+      var old = match.composer.element;
+      if (old && old.isConnected && (!match.button || match.button === old || match.button.isConnected)) return;
+      var live = xLiveEditor(old);
+      if (!live) return;
+      if (live !== old) {
+        xRetieMarks(old, live);
+        match.composer.element = live;
+      }
+      if (match.button && match.button !== old && !match.button.isConnected) {
+        var btn = xLiveReplyButton(live);
+        if (btn) match.button = btn;
+      }
+    } catch (err) {}
+  }
+
+  /* ---- Signature images (private 1.4.0) ----
+     When a reply/comment is signed at submit time, the signature image is
+     attached to the same composer through the site's own file input, and the
+     user's submit is held until the picture preview shows (or a time limit
+     passes). The text signature never depends on this: any image problem is
+     swallowed and the post goes out as it did before. */
+  var IMGAPI = globalThis.SMSImages;
+  var images = IMGAPI ? IMGAPI.normalizeImages(null) : { same: null, sites: {} };
+  var IMG_WAIT_MS = 6000;
+  var imgMarks = [];
+
+  function imgScope(siteId, element) {
+    if (siteId === "facebook" && element && !element.isConnected) {
+      var live = document.querySelectorAll("[contenteditable='true']");
+      var only = null;
+      var count = 0;
+      for (var k = 0; k < live.length; k += 1) {
+        if (facebookKind(live[k]) === "comment") { only = live[k]; count += 1; }
+      }
+      if (count === 1) element = only;
+      else return element;
+    }
+    var node = element;
+    var fallback = null;
+    for (var depth = 0; node && depth < 16; depth += 1) {
+      if (node.querySelector && node.querySelector("input[type='file']")) {
+        if (!fallback) fallback = node;
+        if (node.querySelector("[role='button'], button")) return node;
+      }
+      if (node.getAttribute && (node.getAttribute("role") === "dialog" || node.tagName === "FORM")) return fallback || node;
+      node = node.parentElement;
+    }
+    return fallback || (element.closest && element.closest("article, section")) || element.parentElement || element;
+  }
+
+  function imgHasMedia(scope) {
+    if (!scope || !scope.querySelector) return false;
+    if (scope.querySelector("[data-testid='attachments'], [data-testid='removeMedia'], [aria-label*='Remove media' i], [aria-label*='Remove photo' i], [aria-label*='Remove image' i], [aria-label*='Remove attachment' i]")) return true;
+    var media = scope.querySelectorAll("img, video");
+    for (var i = 0; i < media.length; i += 1) {
+      var src = media[i].currentSrc || "";
+      var attr = media[i].getAttribute("src") || "";
+      if (/^(blob:|data:image)/i.test(src) || /^(blob:|data:image)/i.test(attr)) return true;
+    }
+    return false;
+  }
+
+  function imgMarkFor(element, scope) {
+    for (var i = 0; i < imgMarks.length; i += 1) {
+      var m = imgMarks[i];
+      if (m.element === element || (scope && m.scope === scope)) return m;
+    }
+    return null;
+  }
+
+  function imgDataUrlToFile(rec) {
+    var comma = rec.dataUrl.indexOf(",");
+    var bin = atob(rec.dataUrl.slice(comma + 1));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    var ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[rec.type] || "png";
+    var base = String(rec.name || "signature-image").replace(/\.[a-z0-9]+$/i, "") || "signature-image";
+    return new File([bytes], base + "." + ext, { type: rec.type });
+  }
+
+  function imgFindInput(scope, element) {
+    var inputs = scope && scope.querySelectorAll ? scope.querySelectorAll("input[type='file']") : [];
+    var best = null;
+    for (var i = 0; i < inputs.length; i += 1) {
+      var accept = String(inputs[i].getAttribute("accept") || "").toLowerCase();
+      if (inputs[i].disabled) continue;
+      if (!accept || accept.indexOf("image") >= 0) { best = inputs[i]; break; }
+    }
+    return best;
+  }
+
+  function imgPutFile(input, file) {
+    var dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function imgPaste(element, file) {
+    var dt = new DataTransfer();
+    dt.items.add(file);
+    var ev;
+    try {
+      ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+    } catch (err) {
+      ev = new Event("paste", { bubbles: true, cancelable: true });
+    }
+    if (!ev.clipboardData) {
+      try { Object.defineProperty(ev, "clipboardData", { value: dt }); } catch (err2) {}
+    }
+    element.dispatchEvent(ev);
+  }
+
+  async function imgWaitMedia(scope, maxMs) {
+    var until = Date.now() + maxMs;
+    while (Date.now() < until) {
+      if (imgHasMedia(scope)) return true;
+      await sleep(100);
+    }
+    return imgHasMedia(scope);
+  }
+
+  async function imgWaitIdle(button, maxMs) {
+    var until = Date.now() + maxMs;
+    await sleep(150);
+    while (button && button.isConnected && isDisabled(button) && Date.now() < until) await sleep(100);
+  }
+
+  /* Returns true when the user's submit must be replayed by us. */
+  async function imgAttach(adapter, composer, button, event, viaKeyboard, restoreText) {
+    try {
+      if (!IMGAPI || !adapter || !composer || !composer.element) return false;
+      if (!composer.isReply) return false;
+      if (!SMS.shouldApply(state, adapter.id, true)) return false;
+      if (foreignGuardFor(composer, adapter).action !== "allow") {
+        await stripSignatureForForeignLink(adapter, composer);
+        return false;
+      }
+      var rec = IMGAPI.imageFor(state, images, adapter.id);
+      if (!rec) return false;
+      var element = composer.element;
+      var onX = adapter.id === "x";
+      if (onX && !element.isConnected) { var liveEl = xLiveEditor(element); if (liveEl) { xRetieMarks(element, liveEl); element = liveEl; composer.element = liveEl; } }
+      var scope = xScopeFor(adapter.id, element);
+      var hasMedia = function (sc) { return onX ? xHasMedia(sc, element) : imgHasMedia(sc); };
+      var mark = imgMarkFor(element, scope);
+      /* 1.4.4 review fix: a signature picture the link guard took out may come
+         back once the foreign link is gone. A picture the user removed stays out. */
+      if (mark && mark.state === "removed-by-link" && !hasMedia(scope)) {
+        imgMarks.splice(imgMarks.indexOf(mark), 1);
+        mark = null;
+      }
+      if (!mark && onX && xHasMedia(scope, element)) {
+        for (var mi = 0; mi < imgMarks.length; mi += 1) {
+          if (!imgMarks[mi].element.isConnected && imgMarks[mi].state === "attached") { imgMarks[mi].element = element; imgMarks[mi].scope = scope; mark = imgMarks[mi]; break; }
+        }
+      }
+      if (mark) {
+        if (mark.state === "removed") return false;
+        if (hasMedia(scope)) return false;
+        if (mark.seen) { mark.state = "removed"; return false; }
+        return false;
+      }
+      if (hasMedia(scope)) {
+        imgMarks.push({ element: element, scope: scope, state: "skipped-user-media", seen: true });
+        return false;
+      }
+      var file;
+      try { file = imgDataUrlToFile(rec); } catch (err) { return false; }
+      var held = false;
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        held = true;
+        if (button) arm(button);
+      }
+      var newMark = { element: element, scope: scope, state: "attached", seen: false };
+      imgMarks.push(newMark);
+      if (imgMarks.length > 40) imgMarks.shift();
+      var input = imgFindInput(scope, element);
+      var shown = false;
+      var waitMedia = async function (ms) {
+        if (!onX) return imgWaitMedia(scope, ms);
+        var until = Date.now() + ms;
+        while (Date.now() < until) {
+          if (xHasMedia(xComposeScope(xLiveEditor(element) || element), element)) return true;
+          await sleep(100);
+        }
+        return xHasMedia(xComposeScope(xLiveEditor(element) || element), element);
+      };
+      try {
+        if (input) imgPutFile(input, file);
+        else imgPaste(element, file);
+        shown = await waitMedia(input ? IMG_WAIT_MS : 2500);
+        if (!shown && input && adapter.id !== "facebook") {
+          imgPaste(element, file);
+          shown = await waitMedia(2000);
+        }
+        if (onX && shown) scope = xComposeScope(xLiveEditor(element) || element);
+      } catch (err) {
+        diag("image-error", { adapter: adapter.id, message: String(err && err.message || err) });
+      }
+      newMark.seen = shown;
+      if (adapter.id === "facebook" && restoreText) {
+        await sleep(250);
+        var fbBox = fbBoxFor(scope, element);
+        var fbMark = imgMarkFor(element, scope) || imgMarkFor(fbBox, scope);
+        if (fbBox && !readComposerText(fbBox).trim() && !(fbMark && fbMark.userCleared)) await fbRestoreText(scope, element, restoreText);
+        newMark.element = fbBoxFor(scope, element) || element;
+      }
+      if (shown) await imgWaitIdle(button, 4000);
+      if (shown && adapter.id === "x") {
+        var altResult = await xAddDescription(adapter, composer, rec);
+        /* Only when the description screen was opened and could not be saved.
+           "unavailable" (no Add description on the picture) leaves the reminder
+           step to add the description, as 1.4.2 did. */
+        if (altResult === "failed") {
+          var failMark = imgMarkFor(composer.element, xComposeScope(composer.element));
+          if (failMark) failMark.altFailed = true;
+          if (button && !button.isConnected) { var lb = xLiveReplyButton(xLiveEditor(composer.element)); if (lb) button = lb; }
+        }
+      }
+      diag("image", { adapter: adapter.id, via: input ? "file-input" : "paste", shown: shown });
+      if (button) disarm(button);
+      return held;
+    } catch (err) {
+      try { if (button) disarm(button); } catch (ignore) {}
+      diag("image-error", { message: String(err && err.message || err) });
+      return !!event;
+    }
+  }
+
+  function imgReplay(event, viaKeyboard, match) {
+    xRelinkMatch(match);
+    xReminderArm(match, event, viaKeyboard);
+    if (viaKeyboard) {
+      var again = new KeyboardEvent("keydown", {
+        key: event.key, code: event.code, bubbles: true, cancelable: true,
+        ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey
+      });
+      again.__smsBypass = true;
+      match.composer.element.dispatchEvent(again);
+    } else if (match.button && match.button !== match.composer.element) {
+      replayClick(match.button, match.composer.element);
+    }
+  }
+  /* ---- end signature images ---- */
+
+
+  /* Facebook may rebuild the whole comment box while a picture uploads, so
+     the old button is gone. Find the Comment button of the live comment box. */
+  function fbLiveButton(old, element) {
+    try {
+      var boxes = document.querySelectorAll("[contenteditable='true']");
+      var live = [];
+      for (var i = 0; i < boxes.length; i += 1) if (facebookKind(boxes[i]) === "comment") live.push(boxes[i]);
+      var box = element && element.isConnected ? element : (live.length === 1 ? live[0] : null);
+      if (!box) return null;
+      var name = cleanLabel(accessibleName(old)).toLowerCase();
+      var scope = imgScope("facebook", box);
+      var buttons = scope && scope.querySelectorAll ? scope.querySelectorAll("[role='button'], button") : [];
+      for (var j = 0; j < buttons.length; j += 1) {
+        if (name && cleanLabel(accessibleName(buttons[j])).toLowerCase() === name && !isDisabled(buttons[j])) return buttons[j];
+      }
+      return null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* ---- Facebook early image attach (private 1.4.1) ----
+     On Facebook, attaching the picture at submit time made Facebook replace
+     the comment editor, which dropped the typed text, and the replayed click
+     then posted the picture alone. So on Facebook the picture is attached
+     once the user has typed into a comment box, and if Facebook drops the
+     text while the picture goes in, the text is put back. The user's own
+     click then posts text, signature and picture together. */
+  var FB_EARLY = { facebook: true };
+  var fbBusy = [];
+
+  function fbBoxFor(scope, element) {
+    if (element && element.isConnected) return element;
+    var boxes = scope && scope.querySelectorAll ? scope.querySelectorAll("[contenteditable='true']") : [];
+    for (var i = 0; i < boxes.length; i += 1) {
+      if (facebookKind(boxes[i]) === "comment") return boxes[i];
+    }
+    return boxes.length === 1 ? boxes[0] : null;
+  }
+
+  function fbBusyFor(scope) {
+    for (var i = 0; i < fbBusy.length; i += 1) if (fbBusy[i].scope === scope) return fbBusy[i];
+    return null;
+  }
+
+  function fbSame(a, b) {
+    return squashText(a) === squashText(b);
+  }
+
+  async function fbRestoreText(scope, element, saved) {
+    var box = fbBoxFor(scope, element);
+    if (!box || !saved.trim()) return false;
+    if (fbSame(readComposerText(box), saved)) return true;
+    if (readComposerText(box).trim()) return false;
+    try {
+      box.focus();
+      placeCaretAtEnd(box);
+      await typeLines(box, saved);
+      await sleep(150);
+      box = fbBoxFor(scope, box) || box;
+      if (!readComposerText(box).trim()) {
+        placeCaretAtEnd(box);
+        await runStrategy("paste", box, saved);
+        await sleep(200);
+      }
+    } catch (err) {
+      diag("fb-restore-error", { message: String(err && err.message || err) });
+    }
+    box = fbBoxFor(scope, box) || box;
+    var ok = fbSame(readComposerText(box), saved);
+    diag("fb-restore", { ok: ok, savedLength: saved.length, nowLength: readComposerText(box).length });
+    return ok;
+  }
+
+  async function fbEarlyAttach(adapter, composer) {
+    var entry = null;
+    try {
+      if (!IMGAPI || !adapter || !FB_EARLY[adapter.id] || !composer || !composer.element) return;
+      if (!composer.isReply || !SMS.shouldApply(state, adapter.id, true)) return;
+      if (foreignGuardFor(composer, adapter).action !== "allow") {
+        await stripSignatureForForeignLink(adapter, composer);
+        return;
+      }
+      var rec = IMGAPI.imageFor(state, images, adapter.id);
+      if (!rec) return;
+      var element = composer.element;
+      var saved = readComposerText(element);
+      if (!saved.trim()) return;
+      var scope = imgScope(adapter.id, element);
+      if (fbBusyFor(scope)) return;
+      var mark = imgMarkFor(element, scope);
+      if (mark && mark.state === "removed-by-link" && !imgHasMedia(scope)) {
+        imgMarks.splice(imgMarks.indexOf(mark), 1);
+        mark = null;
+      }
+      if (mark) {
+        if (mark.state === "removed" || mark.state === "skipped-user-media") return;
+        if (imgHasMedia(scope)) return;
+        if (mark.seen) { mark.state = "removed"; return; }
+        return;
+      }
+      if (imgHasMedia(scope)) {
+        imgMarks.push({ element: element, scope: scope, state: "skipped-user-media", seen: true });
+        return;
+      }
+      var file;
+      try { file = imgDataUrlToFile(rec); } catch (err) { return; }
+      var newMark = { element: element, scope: scope, state: "attached", seen: false };
+      imgMarks.push(newMark);
+      if (imgMarks.length > 40) imgMarks.shift();
+      entry = { scope: scope, done: false };
+      fbBusy.push(entry);
+      var input = imgFindInput(scope, element);
+      var shown = false;
+      try {
+        if (input) imgPutFile(input, file);
+        else imgPaste(element, file);
+        shown = await imgWaitMedia(scope, input ? IMG_WAIT_MS : 2500);
+        if (!shown && input && adapter.id !== "facebook") {
+          imgPaste(element, file);
+          shown = await imgWaitMedia(scope, 2000);
+        }
+      } catch (err) {
+        diag("image-error", { adapter: adapter.id, message: String(err && err.message || err) });
+      }
+      newMark.seen = shown;
+      await sleep(250);
+      var box = fbBoxFor(scope, element);
+      if (box && !readComposerText(box).trim() && !newMark.userCleared) await fbRestoreText(scope, element, saved);
+      newMark.element = fbBoxFor(scope, element) || element;
+      diag("image-early", { adapter: adapter.id, shown: shown });
+    } catch (err) {
+      diag("image-error", { message: String(err && err.message || err) });
+    } finally {
+      if (entry) {
+        entry.done = true;
+        fbBusy = fbBusy.filter(function (item) { return item !== entry; });
+      }
+    }
+  }
+
+  async function fbWaitEarly(adapter, composer) {
+    try {
+      if (!adapter || !FB_EARLY[adapter.id] || !composer || !composer.element) return;
+      var scope = imgScope(adapter.id, composer.element);
+      var until = Date.now() + IMG_WAIT_MS + 4000;
+      while (Date.now() < until) {
+        var entry = fbBusyFor(scope);
+        if (!entry || entry.done) return;
+        await sleep(100);
+      }
+    } catch (err) {}
+  }
+
+  var fbTypingTimer = 0;
+  var fbTypingTarget = null;
+
+  function fbEarlyFromEvent(event) {
+    try {
+      var adapter = currentAdapter();
+      if (!adapter || !FB_EARLY[adapter.id] || !ready) return;
+      var target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      fbTypingTarget = target;
+      if (event.isTrusted !== false) {
+        try {
+          var c0 = adapter.findComposer({ element: target, lastFocused: target });
+          if (c0 && c0.element && !readComposerText(c0.element).trim()) {
+            var sc0 = imgScope(adapter.id, c0.element);
+            var m0 = imgMarkFor(c0.element, sc0);
+            if (m0 && m0.state === "attached") m0.userCleared = true;
+          }
+        } catch (err) {}
+      }
+      window.clearTimeout(fbTypingTimer);
+      fbTypingTimer = window.setTimeout(function () {
+        try {
+          var t = fbTypingTarget;
+          if (!t || !t.isConnected) return;
+          var composer = adapter.findComposer({ element: t, lastFocused: t });
+          if (!composer) return;
+          fbEarlyAttach(adapter, composer);
+        } catch (err) {}
+      }, 800);
+    } catch (err) {}
+  }
+
+  /* Submit while the pause timer is still running: attach now, before signing. */
+  async function fbAttachBeforeSubmit(adapter, composer) {
+    try {
+      if (!adapter || !FB_EARLY[adapter.id] || !composer) return;
+      if (fbTypingTimer) { window.clearTimeout(fbTypingTimer); fbTypingTimer = 0; }
+      await fbEarlyAttach(adapter, composer);
+      await fbWaitEarly(adapter, composer);
+    } catch (err) {}
+  }
+  /* ---- end Facebook early image attach ---- */
+
+
+  /* ---- X image description (private 1.4.1, real-X layout in 1.4.3) ----
+     After the signature image is attached on X and before the held Reply is
+     released, the image description is filled through X's own controls:
+     "Add description" on the picture, the description box, then Save.
+     Real X (narrow /compose/post reply box, Dec 24): "Add description" is the
+     link a[data-testid=altTextWrapper]; pressing it opens "Edit image
+     description" at /compose/post/media, which is NOT a dialog, holds
+     textarea[data-testid=altTextInput], Save button[data-testid=endEditingButton]
+     and Back button[data-testid=app-bar-back], and replaces the reply box, so
+     the editor and Reply button are new nodes afterwards.
+     Anything missing or slow: back out of the description screen (never leave
+     it open) and carry on as before. Never throws. */
+  var X_ALT_STEP_MS = 2500;
+
+  function xVisible(node) {
+    if (!node || !node.isConnected) return false;
+    var rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+    return !rect || rect.width > 0 || rect.height > 0;
+  }
+
+  function xLabelOf(node) {
+    return cleanLabel(accessibleName(node)).toLowerCase();
+  }
+
+  /* The picture's own "Add description" control inside this composer's scope.
+     Never searches the whole page, so the reminder's button, another composer
+     or a post is never pressed here. */
+  function xFindAddDescription(scope, element) {
+    if (!scope || !scope.querySelectorAll) return null;
+    var wrappers = scope.querySelectorAll("[data-testid='altTextWrapper']");
+    for (var w = 0; w < wrappers.length; w += 1) {
+      var a = wrappers[w];
+      if (xInPost(a, element)) continue;
+      if (xVisible(a)) return a;
+    }
+    var nodes = scope.querySelectorAll("[aria-label*='description' i], [role='button'], button, a, span, div");
+    for (var i = 0; i < nodes.length; i += 1) {
+      var n = nodes[i];
+      if (xInPost(n, element)) continue;
+      var label = xLabelOf(n);
+      var text = cleanLabel(n.textContent || "").toLowerCase();
+      var altBadge = /^\+\s*alt$/i.test(label) || /^\+\s*alt$/i.test(text) || /^(add|edit) alt text$/.test(label);
+      if (/^(add|edit) description$/.test(label) || /^(add|edit) description$/.test(text) || n.getAttribute("data-testid") === "addDescription" || altBadge) {
+        var clickable = n.closest("[role='button'], button, a") || n;
+        if (xVisible(clickable)) return clickable;
+      }
+    }
+    return null;
+  }
+
+  /* The description already saved on this composer's picture, if any. */
+  function xExistingDescription(scope, element, alt) {
+    if (!scope || !scope.querySelectorAll) return "";
+    var wrappers = scope.querySelectorAll("[data-testid='altTextWrapper']");
+    for (var w = 0; w < wrappers.length; w += 1) {
+      var a = wrappers[w];
+      if (xInPost(a, element)) continue;
+      var label = cleanLabel(a.getAttribute("aria-label") || "");
+      var text = cleanLabel(a.textContent || "");
+      var shown = label || text;
+      if (!shown) continue;
+      if (/^(add|edit) description$/i.test(shown)) continue;
+      return shown;
+    }
+    var media = xComposerMediaNodes(scope, element);
+    for (var i = 0; i < media.length; i += 1) {
+      var imgs = media[i].tagName === "IMG" ? [media[i]] : media[i].querySelectorAll("img");
+      for (var j = 0; j < imgs.length; j += 1) {
+        var ia = cleanLabel(imgs[j].getAttribute("alt") || "");
+        if (ia && ia !== cleanLabel(alt || "")) return ia;
+        if (ia && alt) return ia;
+      }
+    }
+    return "";
+  }
+
+  /* altTextInput first, dialog or not. The returned dialog is the description
+     screen: its dialog if it is in one, otherwise the screen around the box. */
+  function xFindAltBox() {
+    var inputs = document.querySelectorAll("textarea[data-testid='altTextInput'], textarea[name='altTextInput']");
+    for (var k = 0; k < inputs.length; k += 1) {
+      var t = inputs[k];
+      if (!xVisible(t)) continue;
+      var dlg = t.closest("[role='dialog'], [aria-modal='true']");
+      var screen = dlg || null;
+      if (!screen) {
+        var save = document.querySelector("[data-testid='endEditingButton']");
+        var back = document.querySelector("[data-testid='app-bar-back']");
+        screen = t.closest("main, [role='main']") || document.body;
+        if (save && !screen.contains(save)) screen = document.body;
+        if (back && !screen.contains(back)) screen = document.body;
+      }
+      return { box: t, dialog: screen, real: true };
+    }
+    var dialogs = document.querySelectorAll("[role='dialog'], [aria-modal='true']");
+    for (var d = dialogs.length - 1; d >= 0; d -= 1) {
+      if (!xVisible(dialogs[d])) continue;
+      if (dialogs[d].id === "xar-hover-card") continue;
+      var boxes = dialogs[d].querySelectorAll("textarea, [contenteditable='true']");
+      for (var i = 0; i < boxes.length; i += 1) {
+        var b = boxes[i];
+        if (b.closest("[data-testid^='tweetTextarea_']")) continue;
+        if (xVisible(b)) return { box: b, dialog: dialogs[d] };
+      }
+    }
+    return null;
+  }
+
+  function xFindSave(dialog) {
+    var roots = [];
+    if (dialog && dialog.querySelectorAll) roots.push(dialog);
+    roots.push(document);
+    for (var r = 0; r < roots.length; r += 1) {
+      var end = roots[r].querySelector("[data-testid='endEditingButton']");
+      if (end && xVisible(end) && !isDisabled(end)) return end;
+    }
+    if (!dialog || !dialog.querySelectorAll) return null;
+    var nodes = dialog.querySelectorAll("[role='button'], button");
+    for (var i = 0; i < nodes.length; i += 1) {
+      var label = xLabelOf(nodes[i]);
+      if (/^(save|done)$/.test(label) && xVisible(nodes[i]) && !isDisabled(nodes[i])) return nodes[i];
+    }
+    return null;
+  }
+
+  function xPress(node) {
+    trustedClick(node);
+  }
+
+  async function xWaitFor(fn, maxMs) {
+    var until = Date.now() + maxMs;
+    while (Date.now() < until) {
+      var v = fn();
+      if (v) return v;
+      await sleep(80);
+    }
+    return fn();
+  }
+
+  function xSetBoxText(box, text) {
+    box.focus();
+    if (box instanceof HTMLTextAreaElement || box instanceof HTMLInputElement) {
+      setNativeValue(box, text);
+      return box.value === text;
+    }
+    try {
+      placeCaretAtEnd(box);
+      document.execCommand("insertText", false, text);
+    } catch (err) {}
+    return (box.innerText || box.textContent || "").trim() === text.trim();
+  }
+
+  function xAltScreenOpen() {
+    var t = document.querySelector("textarea[data-testid='altTextInput'], textarea[name='altTextInput']");
+    if (t && xVisible(t)) return true;
+    return false;
+  }
+
+  function xBoxText(box) {
+    if (!box) return "";
+    if (box instanceof HTMLTextAreaElement || box instanceof HTMLInputElement) return String(box.value || "").trim();
+    return String(box.innerText || box.textContent || "").trim();
+  }
+
+  async function xCloseDialog(dialog) {
+    try {
+      if (!dialog || !dialog.isConnected) return true;
+      var close = dialog.querySelector("[aria-label='Close' i], [data-testid='app-bar-close']");
+      if (close) xPress(close);
+      await sleep(200);
+      if (dialog.isConnected && xVisible(dialog)) {
+        var target = document.activeElement || dialog;
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+        await sleep(200);
+      }
+      return !(dialog.isConnected && xVisible(dialog));
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /* Leave the description screen without saving, and make sure it is gone.
+     Only while the description box is on screen, and only with the Back button
+     of the description screen. Never the composer's own X / Close (on the wide
+     reply pop-up that closes the reply and X asks "Save post?"), and never
+     anything in "Save post?" itself. If the description box is not on screen,
+     press nothing. */
+  function xAltBackButton(box) {
+    var backs = document.querySelectorAll("[data-testid='app-bar-back']");
+    for (var i = 0; i < backs.length; i += 1) {
+      var b = backs[i];
+      if (!xVisible(b)) continue;
+      var scope = box.parentElement;
+      while (scope && scope !== document.body && !scope.contains(b)) scope = scope.parentElement;
+      if (!scope || scope === document.body) scope = document.body;
+      if (scope.querySelector("[data-testid^='tweetTextarea_']")) continue;
+      return b;
+    }
+    return null;
+  }
+
+  async function xLeaveAltScreen(found) {
+    try {
+      if (found && !found.real) {
+        /* Older dialog-style description box (no altTextInput): close only that
+           dialog, and only while it still holds the description box and no reply box. */
+        var od = found.dialog;
+        if (!(od && od.isConnected && xVisible(od) && found.box && od.contains(found.box) && xVisible(found.box))) return true;
+        if (od.querySelector("[data-testid^='tweetTextarea_'], [data-testid='altTextWrapper']")) return false;
+        var oclose = od.querySelector("[aria-label='Close' i], [data-testid='app-bar-close']");
+        if (oclose && xVisible(oclose)) xPress(oclose);
+        else found.box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+        return !!(await xWaitFor(function () { return !(found.box.isConnected && xVisible(found.box)); }, X_ALT_STEP_MS));
+      }
+      if (!xAltScreenOpen()) return true;
+      var altBox = document.querySelector("textarea[data-testid='altTextInput'], textarea[name='altTextInput']");
+      var back = altBox ? xAltBackButton(altBox) : null;
+      if (back) xPress(back);
+      var gone = await xWaitFor(function () { return !xAltScreenOpen(); }, X_ALT_STEP_MS);
+      if (!gone && altBox && altBox.isConnected && xAltScreenOpen()) {
+        altBox.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+        gone = await xWaitFor(function () { return !xAltScreenOpen(); }, 1200);
+      }
+      return !!gone;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /* The description saved on this composer's picture, read from the page: the
+     "Add description" link's label/text once it shows the description, or the ALT badge. */
+  function xSavedDescriptionOnPage(live, alt) {
+    if (!live || !live.isConnected) return "";
+    var scope = xComposeScope(live);
+    var had = xExistingDescription(scope, live, alt);
+    if (had) return had;
+    var media = xComposerMediaNodes(scope, live);
+    for (var i = 0; i < media.length; i += 1) {
+      var holder = media[i].closest("[data-testid='attachments']") || media[i].parentElement;
+      if (!holder) continue;
+      var nodes = holder.querySelectorAll("*");
+      for (var j = 0; j < nodes.length; j += 1) {
+        if (nodes[j].children.length === 0 && cleanLabel(nodes[j].textContent || "") === "ALT" && xVisible(nodes[j])) return "ALT badge";
+      }
+    }
+    return "";
+  }
+
+  function xAltScreenClosed(found) {
+    if (xAltScreenOpen()) return false;
+    if (found && found.box && found.box.isConnected && xVisible(found.box)) return false;
+    if (found && !found.real && found.dialog && found.dialog.isConnected && xVisible(found.dialog) && found.box && found.dialog.contains(found.box)) return false;
+    return true;
+  }
+
+  /* Returns "saved", "kept" (a description was already there), "unavailable"
+     (no way to open the description from the picture) or "failed". */
+  async function xAddDescription(adapter, composer, rec) {
+    var found = null;
+    var opened = false;
+    try {
+      if (!adapter || adapter.id !== "x" || !rec || !composer || !composer.element) return "skipped";
+      var alt = typeof rec.alt === "string" ? rec.alt.trim() : "";
+      if (!alt) return "skipped";
+      var element = xLiveEditor(composer.element) || composer.element;
+      var scope = xComposeScope(element);
+      if (!xHasMedia(scope, element)) { diag("x-alt", { result: "picture-not-seen" }); return "unavailable"; }
+      var existing = xExistingDescription(scope, element, alt);
+      if (existing) { diag("x-alt", { result: "description-already-there" }); return "kept"; }
+      var add = await xWaitFor(function () { return xFindAddDescription(xComposeScope(xLiveEditor(element) || element), element); }, X_ALT_STEP_MS);
+      if (!add) { diag("x-alt", { result: "no-add-description" }); return "unavailable"; }
+      xPress(add);
+      opened = true;
+      found = await xWaitFor(xFindAltBox, X_ALT_STEP_MS);
+      if (!found) {
+        diag("x-alt", { result: "no-description-box" });
+        await xLeaveAltScreen(null);
+        return "failed";
+      }
+      var keepTyped = !!xBoxText(found.box);
+      if (keepTyped) diag("x-alt", { result: "description-typed-already, kept as typed" });
+      if (!keepTyped && !xSetBoxText(found.box, alt)) {
+        diag("x-alt", { result: "could-not-type" });
+        await xLeaveAltScreen(found);
+        return "failed";
+      }
+      var save = await xWaitFor(function () { return xFindSave(found.dialog); }, X_ALT_STEP_MS);
+      if (!save) {
+        diag("x-alt", { result: "no-save" });
+        await xLeaveAltScreen(found);
+        return "failed";
+      }
+      xPress(save);
+      var closed = await xWaitFor(function () { return xAltScreenClosed(found) && !!xLiveEditor(null); }, found.real ? X_ALT_STEP_MS + 1500 : X_ALT_STEP_MS);
+      if (!closed) {
+        var ok = await xLeaveAltScreen(found);
+        diag("x-alt", { result: "description-screen-stuck", closed: ok });
+        return "failed";
+      }
+      var live = await xWaitFor(function () {
+        var l = xLiveEditor(composer.element);
+        return l && l.isConnected && xSavedDescriptionOnPage(l, alt) ? l : null;
+      }, X_ALT_STEP_MS);
+      if (!live) {
+        var backLive = xLiveEditor(composer.element);
+        if (backLive && backLive !== composer.element) {
+          xRetieMarks(composer.element, backLive);
+          composer.element = backLive;
+        }
+        diag("x-alt", { result: "description-not-confirmed" });
+        return "failed";
+      }
+      if (live !== composer.element) {
+        xRetieMarks(composer.element, live);
+        composer.element = live;
+      }
+      var doneMark = imgMarkFor(live, xComposeScope(live));
+      if (doneMark) doneMark.altSaved = true;
+      diag("x-alt", { result: "saved" });
+      return "saved";
+    } catch (err) {
+      diag("x-alt-error", { message: String(err && err.message || err) });
+      if (opened) await xLeaveAltScreen(found);
+      return "failed";
+    }
+  }
+  /* ---- end X image description ---- */
+
+  /* ---- X image description reminder (private 1.4.2) ----
+     On Richard's real X reply with 1.4.1, X showed its own reminder
+     "Don't forget to make your image accessible" after Reply was pressed, so
+     the description had not been added before the press. When that reminder
+     appears shortly after SMS released the Reply, and the picture in the
+     composer is the signature image SMS attached and a description is saved,
+     SMS presses the reminder's "Add description", fills the description,
+     saves, waits for the composer to come back, and presses Reply once more.
+     X holds the post while the reminder is open, so nothing is posted twice.
+     If any step fails, X's reminder or description view is left as it is so
+     Richard can finish by hand. With no saved description, or when the
+     picture is one he attached himself, the reminder is left alone. */
+  var xReminderPending = null;
+  var xReminderObserver = null;
+  var xReminderTimer = 0;
+  var xReminderBusy = false;
+  var X_REMINDER_WINDOW_MS = 6000;
+
+  function xOnX() { return /(^|\.)(x|twitter)\.com$/.test(location.hostname || ""); }
+
+  function xReminderArm(match, event, viaKeyboard) {
+    try {
+      if (!xOnX() || !IMGAPI || !match || !match.composer || !match.composer.element) return;
+      if (xReminderBusy) return;
+      var element = xLiveEditor(match.composer.element) || match.composer.element;
+      var scope = xComposeScope(element);
+      var mark = imgMarkFor(element, scope);
+      if (!mark) {
+        for (var mj = 0; mj < imgMarks.length; mj += 1) {
+          if (!imgMarks[mj].element.isConnected && imgMarks[mj].state === "attached") { imgMarks[mj].element = element; imgMarks[mj].scope = scope; mark = imgMarks[mj]; break; }
+        }
+      }
+      if (!mark || mark.state !== "attached" || !mark.seen) return;
+      if (mark.altSaved) return;
+      var altFailed = !!mark.altFailed;
+      var rec = IMGAPI.imageFor(state, images, "x");
+      var alt = rec && typeof rec.alt === "string" ? rec.alt.trim() : "";
+      if (!alt) return;
+      if (!xHasMedia(scope, element)) return;
+      xReminderPending = { altFailed: altFailed, match: match, element: element, scope: scope, alt: alt, event: event, viaKeyboard: !!viaKeyboard, until: Date.now() + X_REMINDER_WINDOW_MS };
+      if (!xReminderObserver) {
+        xReminderObserver = new MutationObserver(function () { xReminderCheck(); });
+        xReminderObserver.observe(document.documentElement, { childList: true, subtree: true });
+      }
+      window.clearTimeout(xReminderTimer);
+      xReminderTimer = window.setTimeout(xReminderDisarm, X_REMINDER_WINDOW_MS + 50);
+      window.setTimeout(xReminderCheck, 0);
+    } catch (err) {}
+  }
+
+  function xReminderDisarm() {
+    xReminderPending = null;
+    window.clearTimeout(xReminderTimer);
+    if (xReminderObserver) { xReminderObserver.disconnect(); xReminderObserver = null; }
+  }
+
+  function xReminderCheck() {
+    try {
+      var p = xReminderPending;
+      if (!p || xReminderBusy) return;
+      if (Date.now() > p.until) { xReminderDisarm(); return; }
+      var modal = xFindReminder();
+      if (!modal) return;
+      xReminderDisarm();
+      xReminderBusy = true;
+      xHandleReminder(p, modal).then(function () { xReminderBusy = false; }, function (err) {
+        xReminderBusy = false;
+        diag("x-reminder-error", { message: String(err && err.message || err) });
+      });
+    } catch (err) {}
+  }
+
+  function xText(node) { return cleanLabel((node && node.textContent) || "").toLowerCase().replace(/[\u2018\u2019]/g, "'"); }
+
+  function xButtonByText(root, re) {
+    var nodes = root.querySelectorAll("[role='button'], button, a");
+    for (var i = 0; i < nodes.length; i += 1) {
+      var n = nodes[i];
+      if ((re.test(xText(n)) || re.test(xLabelOf(n))) && xVisible(n)) return n;
+    }
+    return null;
+  }
+
+  function xFindReminder() {
+    var dialogs = document.querySelectorAll("[role='dialog'], [role='alertdialog'], [aria-modal='true']");
+    for (var d = dialogs.length - 1; d >= 0; d -= 1) {
+      var dlg = dialogs[d];
+      if (xText(dlg).indexOf("don't forget to make your image accessible") === -1) continue;
+      if (!xVisible(dlg)) continue;
+      var add = xButtonByText(dlg, /^add description$/);
+      var later = xButtonByText(dlg, /^not this time$/);
+      if (add && later) return { dialog: dlg, add: add };
+    }
+    return null;
+  }
+
+  function xAltBoxOutside(modal) {
+    var found = xFindAltBox();
+    if (found && modal && (modal === found.dialog || modal.contains(found.box))) return null;
+    return found;
+  }
+
+  function xLiveComposer(element, scope) {
+    if (element && element.isConnected) return element;
+    var live = xLiveEditor(element);
+    if (live) return live;
+    if (scope && scope.isConnected) return scope.querySelector("[data-testid^='tweetTextarea_'][contenteditable='true'], [contenteditable='true']");
+    return null;
+  }
+
+  async function xHandleReminder(p, modal) {
+    var found = null;
+    diag("x-reminder", { step: "found" });
+    if (p.altFailed) {
+      var laterBtn = xButtonByText(modal.dialog, /^not this time$/);
+      if (laterBtn) { diag("x-reminder", { result: "description failed earlier, reply once as before" }); xPress(laterBtn); }
+      return;
+    }
+    xPress(modal.add);
+    found = await xWaitFor(function () { return xAltBoxOutside(modal.dialog); }, 4000);
+    if (!found) { diag("x-reminder", { result: "no-description-box" }); return; }
+    {
+      if (xBoxText(found.box)) diag("x-reminder", { result: "description-typed-already, kept as typed" });
+      var fail = "";
+      if (!xSetBoxText(found.box, p.alt)) fail = "could-not-type";
+      var save = fail ? null : await xWaitFor(function () { return xFindSave(found.dialog); }, 3000);
+      if (!fail && !save) fail = "no-save";
+      if (!fail) {
+        xPress(save);
+        var back = await xWaitFor(function () {
+          var gone = xAltScreenClosed(found) && !(modal.dialog.isConnected && xVisible(modal.dialog));
+          var box = xLiveComposer(p.element, p.scope);
+          return gone && !xFindReminder() && box && !!readComposerText(box).trim();
+        }, 5000);
+        if (!back) fail = "composer-not-back";
+      }
+      if (fail) {
+        diag("x-reminder", { result: fail });
+        await xLeaveAltScreen(found);
+        var backBox = await xWaitFor(function () { var b = xLiveComposer(p.element, p.scope); return !xAltScreenOpen() && !xFindReminder() && b && readComposerText(b).trim() ? b : null; }, 2500);
+        if (!backBox && !xAltScreenOpen()) {
+          var againModal = await xWaitFor(xFindReminder, 3000);
+          var lateBox = xLiveComposer(p.element, p.scope);
+          if (againModal && (!lateBox || readComposerText(lateBox).trim())) {
+            var later = xButtonByText(againModal.dialog, /^not this time$/);
+            if (later) { diag("x-reminder", { result: "backed out, reminder still up, reply once as before" }); xPress(later); }
+          }
+        }
+        if (backBox && xHasMedia(xComposeScope(backBox), backBox)) {
+          diag("x-reminder", { result: "backed out, reply once as before" });
+          xReminderBusy = true;
+          xReplayOnce(p, backBox);
+        }
+        return;
+      }
+    }
+    if (xAltScreenOpen()) { await xLeaveAltScreen(found); }
+    await sleep(150);
+    var box = xLiveComposer(p.element, p.scope);
+    if (!box || !readComposerText(box).trim()) { diag("x-reminder", { result: "text-gone" }); return; }
+    xRetieMarks(p.element, box);
+    var scope = xComposeScope(box);
+    if (!xHasMedia(scope, box)) { diag("x-reminder", { result: "image-gone" }); return; }
+    if (xFindReminder()) { diag("x-reminder", { result: "reminder-still-open" }); return; }
+    if (xAltScreenOpen()) { diag("x-reminder", { result: "description-screen-still-open" }); return; }
+    diag("x-reminder", { result: "saved, reply once" });
+    xReplayOnce(p, box);
+  }
+
+  function xReplayOnce(p, box) {
+    var m = p.match;
+    if (p.viaKeyboard) {
+      var ev = p.event || {};
+      var again = new KeyboardEvent("keydown", { key: ev.key || "Enter", code: ev.code || "Enter", bubbles: true, cancelable: true,
+        ctrlKey: !!ev.ctrlKey, metaKey: !!ev.metaKey, shiftKey: !!ev.shiftKey, altKey: !!ev.altKey });
+      again.__smsBypass = true;
+      box.dispatchEvent(again);
+      return;
+    }
+    var btn = m.button && m.button !== m.element && m.button.isConnected ? m.button : xLiveReplyButton(box);
+    if (btn) replayClick(btn, box);
+    else diag("x-reminder", { result: "no-reply-button" });
+  }
+
+  /* ---- end X image description reminder ---- */
+
+
   function start() {
     if (location.protocol === "chrome-extension:" || location.protocol === "moz-extension:") return;
     try {
@@ -2146,6 +3599,9 @@ var __smsSkip = function (event) {
       if (!__smsSkip(event)) onKeyDown(event);
     });
     listen("focusin", onFocusIn);
+    listen("input", fbEarlyFromEvent);
+    listen("input", onDraftInput);
+    listen("paste", onDraftInput);
     boot = (async function () {
       try {
         state = await SMS.loadSettings();
@@ -2153,6 +3609,7 @@ var __smsSkip = function (event) {
         console.error("[Social Media Signature] Could not read saved settings.", err);
         state = SMS.defaultSettings();
       }
+      if (IMGAPI) images = await IMGAPI.fillMissingAlts(await IMGAPI.loadImages());
       ready = true;
       log("startup", { adapter: (currentAdapter() || {}).id || "none" });
       try {
@@ -2171,6 +3628,9 @@ var __smsSkip = function (event) {
       } catch (err) {}
       try {
         SMS.api().storage.onChanged.addListener(function (changes, area) {
+          if (IMGAPI && area === "local" && changes[IMGAPI.IMAGES_KEY]) {
+            images = IMGAPI.normalizeImages(changes[IMGAPI.IMAGES_KEY].newValue);
+          }
           if ((area === "sync" && changes[SMS.SETTINGS_KEY]) || (area === "local" && changes[SMS.LOCAL_SIGNATURES_KEY])) {
             SMS.loadSettings().then(function (next) { state = next; }).catch(function () {});
           }
@@ -2217,6 +3677,11 @@ var __smsSkip = function (event) {
         dispose: dispose,
         replayClick: replayClick,
         judgeInsertion: SMS.judgeInsertion,
+        linkGuard: SMS.linkGuard,
+        extractUrlKeys: SMS.extractUrlKeys,
+        stripSignature: SMS.stripSignature,
+        collectLinkHrefs: collectLinkHrefs,
+        stripSignatureForForeignLink: stripSignatureForForeignLink,
         verifyAndRepair: verifyAndRepair,
         finishLater: finishLater,
         strategyOrder: strategyOrder,

@@ -99,6 +99,10 @@
       });
       sigLabel.append(sigCaption, area);
       card.append(title, blurb, limit, applyLabel, sigLabel);
+      if (settings.useSameSignature === false) {
+        if (IMG.imageSiteSupported(site.id)) card.append(buildImagePicker(site.id, "Signature image for " + site.label + " (optional)"));
+        else card.append(unsupportedNote(site.id));
+      }
       siteList.append(card);
     });
   }
@@ -170,9 +174,135 @@
       enterText.textContent = "Enter submits on this site";
       enter.append(enterBox, enterText);
       block.append(row, applyLabel, sigLabel, enter);
+      if (settings.useSameSignature === false) block.append(unsupportedNote(site.id));
       customList.append(block);
     });
   }
+
+
+  /* ---- Signature images (private 1.4.0) ---- */
+  var IMG = globalThis.SMSImages;
+  var images = IMG.normalizeImages(null);
+  var sharedImageBox = document.querySelector("#shared-image");
+
+  function buildImagePicker(slot, labelText) {
+    var wrap = document.createElement("div");
+    wrap.className = "sig-image";
+    wrap.setAttribute("data-slot", slot);
+    var caption = document.createElement("span");
+    caption.className = "hint";
+    caption.textContent = labelText;
+    var row = document.createElement("div");
+    row.className = "sig-image-row";
+    var thumb = document.createElement("img");
+    thumb.className = "sig-image-thumb";
+    thumb.alt = "Signature image preview";
+    var input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.setAttribute("aria-label", labelText);
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ghost danger";
+    remove.textContent = "Remove";
+    var status = document.createElement("p");
+    status.className = "hint sig-image-status";
+    row.append(thumb, input, remove);
+    var altLabel = document.createElement("label");
+    altLabel.className = "field sig-image-alt";
+    var altCaption = document.createElement("span");
+    altCaption.textContent = "Image description (alt text), used on X";
+    var altBox = document.createElement("textarea");
+    altBox.rows = 2;
+    altBox.maxLength = IMG.ALT_MAX;
+    altBox.placeholder = "Optional. Describes the picture for people who cannot see it.";
+    altLabel.append(altCaption, altBox);
+    var altTimer = 0;
+    altBox.addEventListener("input", function () {
+      var img = current();
+      if (!img) return;
+      img.alt = altBox.value.slice(0, IMG.ALT_MAX);
+      altNote.classList.toggle("hidden", !img.alt.trim());
+      window.clearTimeout(altTimer);
+      altTimer = window.setTimeout(function () { IMG.saveImages(images).catch(function () {}); }, 300);
+    });
+    var altNote = document.createElement("p");
+    altNote.className = "hint sig-image-alt-note";
+    altNote.setAttribute("role", "note");
+    altNote.textContent = "No description is saved for this image. X will ask for one when you reply. Type a description above so SMS can add it for you.";
+    wrap.append(caption, row, altLabel, altNote, status);
+    function current() {
+      return slot === "same" ? images.same : images.sites[slot] || null;
+    }
+    function show() {
+      var img = current();
+      if (img) thumb.src = img.dataUrl;
+      else thumb.removeAttribute("src");
+      thumb.classList.toggle("hidden", !img);
+      remove.classList.toggle("hidden", !img);
+      input.title = img ? img.name : "";
+      altLabel.classList.toggle("hidden", !img);
+      if (document.activeElement !== altBox) altBox.value = img ? img.alt || "" : "";
+      altNote.classList.toggle("hidden", !img || !!(img.alt || "").trim());
+    }
+    input.addEventListener("change", async function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      status.textContent = "Reading image…";
+      var result = await IMG.prepareImage(file);
+      input.value = "";
+      if (!result || result.error || !result.image) {
+        status.textContent = (result && result.error) || "This image cannot be used.";
+        return;
+      }
+      result.image.alt = await IMG.defaultAlt(result.image);
+      if (slot === "same") images.same = result.image;
+      else images.sites[slot] = result.image;
+      try {
+        await IMG.saveImages(images);
+        status.textContent = "Image is stored (" + result.image.width + "×" + result.image.height + ").";
+      } catch (err) {
+        status.textContent = "The image does not save. Try a smaller image.";
+      }
+      show();
+    });
+    remove.addEventListener("click", async function () {
+      if (slot === "same") images.same = null;
+      else delete images.sites[slot];
+      try { await IMG.saveImages(images); } catch (err) {}
+      status.textContent = "The image is gone.";
+      input.value = "";
+      show();
+    });
+    show();
+    wrap.refreshImage = show;
+    return wrap;
+  }
+
+  function unsupportedNote(siteId) {
+    var p = document.createElement("p");
+    p.className = "hint sig-image-unsupported";
+    p.textContent = IMG.noImageNote(siteId);
+    return p;
+  }
+
+  function paintSharedImage() {
+    if (!sharedImageBox) return;
+    var sameOn = settings.useSameSignature !== false;
+    sharedImageBox.classList.toggle("hidden", !sameOn);
+    if (!sameOn) { sharedImageBox.replaceChildren(); return; }
+    if (!sharedImageBox.firstChild) {
+      var picker = buildImagePicker("same", "Signature image (optional), attached to your replies and comments on sites that allow pictures");
+      sharedImageBox.append(picker);
+      var note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = "PNG, JPG, WebP, or GIF, up to 10 MB. Big pictures are shrunk to 2,048 pixels. Stored on this device only. On X, an attached picture is shown instead of the link preview card.";
+      sharedImageBox.append(note);
+    } else if (sharedImageBox.firstChild.refreshImage) {
+      sharedImageBox.firstChild.refreshImage();
+    }
+  }
+  /* ---- end signature images ---- */
 
   function paint() {
     rendering = true;
@@ -192,6 +322,7 @@
     paintPreview();
     paintSites();
     paintCustom();
+    paintSharedImage();
     rendering = false;
   }
 
@@ -199,12 +330,12 @@
     var typed = signature.value;
     try {
       settings = await SMS.saveSettings(settings);
-      if (typed.length > SMS.SIGNATURE_MAX) saveStatus.textContent = "Saved. The signature was shortened to 1,500 characters.";
-      else saveStatus.textContent = "Saved";
+      if (typed.length > SMS.SIGNATURE_MAX) saveStatus.textContent = "Saved. The signature is shortened to 1,500 characters.";
+      else saveStatus.textContent = "Up to date";
       quotaNote.classList.toggle("hidden", settings.signaturesStoredLocally !== true);
       try { SMS.api().runtime.sendMessage({ type: "refresh-badge" }); } catch (err) {}
     } catch (err) {
-      saveStatus.textContent = "Could not save. Shorten the signature and try again.";
+      saveStatus.textContent = "Cannot save. Shorten the signature and try again.";
     }
   }
 
@@ -240,12 +371,18 @@
       var commands = await SMS.call(function (done) { SMS.api().commands.getAll(done); });
       var toggle = (commands || []).filter(function (item) { return item.name === "toggle-extension"; })[0];
       var insert = (commands || []).filter(function (item) { return item.name === "insert-signature"; })[0];
-      var toggleKeys = toggle && toggle.shortcut ? toggle.shortcut : "not assigned";
-      toggleShortcut.textContent = "On/off shortcut: " + toggleKeys + ". Suggested default is Alt+Shift+O.";
-      var insertKeys = insert && insert.shortcut ? insert.shortcut : "Alt+Shift+S";
-      manualLabel.textContent = insertKeys + " inserts without posting";
+      if (toggle && toggle.shortcut) {
+        toggleShortcut.textContent = "On/off shortcut: " + toggle.shortcut + ".";
+      } else {
+        toggleShortcut.textContent = "On/off shortcut: not assigned. Chrome leaves the suggested Alt+Shift+O unassigned when another extension or the browser already uses those keys, so the shortcut does nothing until keys are set at chrome://extensions/shortcuts (full browser list below). The backup shortcut under this note also works on supported sites.";
+      }
+      if (insert && insert.shortcut) {
+        manualLabel.textContent = insert.shortcut + " inserts without posting";
+      } else {
+        manualLabel.textContent = "Insert shortcut: not assigned. Chrome leaves the suggested Alt+Shift+S unassigned when those keys are already in use; set keys at chrome://extensions/shortcuts.";
+      }
     } catch (err) {
-      toggleShortcut.textContent = "On/off shortcut: Alt+Shift+O until you change it in the browser’s shortcut settings.";
+      toggleShortcut.textContent = "On/off shortcut: this page cannot read the browser assignment. Chrome can leave the suggested Alt+Shift+O unassigned; check or set the keys at chrome://extensions/shortcuts.";
     }
   }
 
@@ -338,7 +475,7 @@
       SMS.api().permissions.request({ origins: parsed.patterns }, done);
     }).then(async function (granted) {
       if (!granted) {
-        addStatus.textContent = "Permission was not granted, so the site was not added.";
+        addStatus.textContent = "Permission is not granted, so the site is not added.";
         return;
       }
       var limit = Number(limitInput.value);
@@ -363,7 +500,7 @@
       await syncScripts();
       paintCustom();
     }).catch(function () {
-      addStatus.textContent = "The browser did not accept the permission request.";
+      addStatus.textContent = "The browser does not accept the permission request.";
     });
   });
 
@@ -409,14 +546,19 @@
       settings = await SMS.loadSettings();
     } catch (err) {
       settings = SMS.defaultSettings();
-      loadError.textContent = "Saved settings could not be read. You can still edit, and a later save will try again.";
+      loadError.textContent = "Saved settings cannot be read. You can still edit, and a later save will try again.";
       loadError.classList.remove("hidden");
     }
+    images = await IMG.fillMissingAlts(await IMG.loadImages());
     paint();
     showCommands();
     try {
       SMS.api().storage.onChanged.addListener(function (changes, area) {
         if (rendering) return;
+        if (area === "local" && changes[IMG.IMAGES_KEY]) {
+          images = IMG.normalizeImages(changes[IMG.IMAGES_KEY].newValue);
+          paint();
+        }
         if ((area === "sync" && changes[SMS.SETTINGS_KEY]) || (area === "local" && changes[SMS.LOCAL_SIGNATURES_KEY])) {
           SMS.loadSettings().then(function (next) {
             settings = next;

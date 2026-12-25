@@ -111,7 +111,7 @@
     box.checked = checked(id);
     box.addEventListener("change", function () {
       setChecked(id, box.checked);
-      save(box.checked ? "Saved" : "Saved");
+      save(box.checked ? "Up to date" : "Up to date");
     });
     var text = document.createElement("span");
     var strong = document.createElement("strong");
@@ -132,7 +132,7 @@
       try { SMS.api().runtime.sendMessage({ type: "refresh-badge" }); } catch (err) {}
       paint();
     } catch (err) {
-      status.textContent = "Could not save. The signature may be too large for sync storage.";
+      status.textContent = "Cannot save. The signature may be too large for sync storage.";
     }
   }
 
@@ -156,7 +156,7 @@
     setActiveSignature(signature.value);
     emptyNote.classList.toggle("hidden", signature.value.trim().length > 0 || (settings.useSameSignature === false && settings.signature.trim().length > 0 && !signature.value.trim()));
     window.clearTimeout(timer);
-    timer = window.setTimeout(function () { save("Saved"); }, 250);
+    timer = window.setTimeout(function () { save("Up to date"); }, 250);
   });
   document.querySelector("#open-options").addEventListener("click", function () {
     var open = SMS.api().runtime && SMS.api().runtime.openOptionsPage;
@@ -170,7 +170,7 @@
       settings = await SMS.loadSettings();
     } catch (err) {
       settings = SMS.defaultSettings();
-      status.textContent = "Saved settings could not be read. Showing defaults.";
+      status.textContent = "Saved settings cannot be read. Showing defaults.";
     }
     host = await tabHost();
     paint();

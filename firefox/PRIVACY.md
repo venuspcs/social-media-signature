@@ -14,6 +14,9 @@ On a site you have turned on, the content script reads the text already in the c
 - skip the append when the signature is already at the end
 - check that the editor actually contains the signed text before the post is allowed through
 - respect the length rule you chose
+- check whether the draft already carries a link to somewhere else, so no signature text or picture is added over that link's preview card, and take a signature back out if such a link appears after it
+
+While you type or paste in a composer on a site you have turned on, the content script also reads that draft for the same link check. Links that are part of your own signature do not count, and mentions and hashtags are not treated as links.
 
 That text is not written to extension storage, not logged, and not sent anywhere. The optional debug log records which adapter, composer hook, and button hook matched, and whether verification passed. It does not record the post or the signature.
 

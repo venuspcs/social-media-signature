@@ -15,3 +15,8 @@ body { min-height: 100vh; }
 .site-card strong { display: block; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
 .custom-block { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+
+.sig-image { margin-top: 12px; }
+.sig-image .sig-image-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.sig-image img.sig-image-thumb { max-width: 120px; max-height: 80px; border: 1px solid var(--line); border-radius: 6px; background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 50% / 12px 12px; }
+.sig-image .sig-image-status { margin: 4px 0 0; }

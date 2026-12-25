@@ -7,6 +7,7 @@ const vm = require("vm");
 const root = path.resolve(__dirname, "..");
 const sharedSource = fs.readFileSync(path.join(root, "chromium/shared.js"), "utf8");
 const contentSource = fs.readFileSync(path.join(root, "chromium/content.js"), "utf8");
+const imagesSource = fs.readFileSync(path.join(root, "chromium/images.js"), "utf8");
 
 function assert(condition, message) {
   if (!condition) throw new Error(message || "assertion failed");
@@ -339,12 +340,13 @@ async function testJsdomInsertKeepsEveryLine() {
       local: { get: function (key, cb) { cb({}); } },
       onChanged: { addListener: function () {} }
     },
-    runtime: { onMessage: { addListener: function () {} }, sendMessage: function () {} }
+    runtime: { onMessage: { addListener: function () {} }, sendMessage: function () {}, getManifest: function () { return { version: "1.4.4" }; } }
   };
   vm.runInContext(sharedSource, context);
+  vm.runInContext(imagesSource, context);
   vm.runInContext(contentSource, context);
   const test = context.__SMS_TEST__;
-  equal(test.version, "1.3.1");
+  equal(test.version, "1.4.4");
   equal(test.getSite("threads").label, "Threads");
   equal(test.getSite("facebook").label, "Facebook");
   assert(test.listAdapters().indexOf("threads") >= 0, "threads is listed");
@@ -416,6 +418,7 @@ async function testOptionsPageRendersSites() {
     }
   };
   vm.runInContext(sharedSource, context);
+  vm.runInContext(imagesSource, context);
   vm.runInContext(fs.readFileSync(path.join(root, "chromium/options.js"), "utf8"), context);
   await new Promise(function (resolve) { setTimeout(resolve, 30); });
   const text = dom.window.document.querySelector("#site-list").textContent;
@@ -490,6 +493,7 @@ function envFor(url, html, stored) {
     runtime: { onMessage: { addListener: function () {} }, sendMessage: function () {} }
   };
   vm.runInContext(sharedSource, context);
+  vm.runInContext(imagesSource, context);
   vm.runInContext(contentSource, context);
   return { dom: dom, window: window, document: window.document, test: context.__SMS_TEST__ };
 }
@@ -605,7 +609,7 @@ async function testGuardFailsSafeAndStillSends() {
   equal(test.readComposerText(editor), "Hello", "original text is put back");
   equal(proceeded, 1, "reply still sends unsigned");
   const toast = env.document.getElementById("sms-toast-host").shadowRoot.querySelector("p").textContent;
-  assert(toast.indexOf("put back") >= 0 || toast.indexOf("could not be added safely") >= 0, "toast: " + toast);
+  assert(toast.indexOf("is back") >= 0 || toast.indexOf("cannot go in safely") >= 0, "toast: " + toast);
 }
 
 function testInsertPathAvoidsSelectAll() {
@@ -827,7 +831,7 @@ async function testLexicalNeverSignsTwiceOrLeavesDuplicates() {
   const hostile = wireLexical(env2, 10, { eraseOnInsert: true });
   const bad = await runFlow(env2, hostile, MULTI_INSERTION, MULTI_SIGNATURE);
   equal(bad.proceeded, 0, "lexical damage that cannot be restored blocks send");
-  assert(bad.toast.indexOf("could not be restored") >= 0, "toast: " + bad.toast);
+  assert(bad.toast.indexOf("cannot be restored") >= 0, "toast: " + bad.toast);
 
   const env3 = envFor("https://www.facebook.com/", LEXICAL_HTML);
   const none = wireLexical(env3, 0, { noType: true, noPaste: true, noBreaks: true });
@@ -993,8 +997,10 @@ function testOldCopyOfTheScriptStepsAside() {
   const remove = env.window.removeEventListener.bind(env.window);
   env.window.addEventListener = function (type, fn, cap) { active[type] = (active[type] || new Set()).add(fn); return add(type, fn, cap); };
   env.window.removeEventListener = function (type, fn, cap) { if (active[type]) active[type].delete(fn); return remove(type, fn, cap); };
+  vm.runInContext(imagesSource, context);
   vm.runInContext(contentSource, context);
   equal(active.pointerdown.size, 1);
+  vm.runInContext(imagesSource, context);
   vm.runInContext(contentSource, context);
   equal(active.pointerdown.size, 1, "a second copy removes the first copy's listeners");
   equal(typeof context.__SMS_EVICT__, "function");

@@ -1,6 +1,6 @@
 # Social Media Signature Tool
 
-A free browser extension that adds a short signature when you comment or reply. You write the signature once. The extension adds it at the end when you send the comment or reply. Version 1.3.1.
+A free browser extension that adds a short signature when you comment or reply. You write the signature once. The extension adds it at the end when you send the comment or reply. Version 1.4.4.
 
 **Easiest install:** [Get it on the Chrome Web Store](https://chromewebstore.google.com/detail/kpipechijjmkkkokbbnkffchemgifmjj). Firefox and other browsers can use the zip files below.
 
@@ -43,14 +43,20 @@ Chats and direct messages are skipped. On any other website, nothing is added un
 
 The toolbar icon shows a badge, **ON** or **OFF**. That matches the master switch. The suggested on/off shortcut is **Alt+Shift+O**. You can change those keys in the browser’s extension shortcut settings. **Alt+Shift+S** still inserts the signature without posting, and it does nothing until you turn that shortcut on.
 
+## Signature picture and link guard
+
+You can add a signature picture on the options page. With “Use same signature for all” on, one picture goes with every site that accepts pictures. With it off, each site can have its own picture. On X, the picture gets the image description you save beside it.
+
+When a comment or reply already carries a link that is not part of your signature, the signature text, picture, and description stay out, so that link keeps its preview card. If the signature is already in the draft when such a link shows up, the signature text and picture come back out, and your own text and pictures stay. Delete that link before you send, and the signature and picture come back. Links inside your signature, @mentions, and #hashtags do not count as outside links.
+
 ## Download
 
-Pick the zip that matches your browser. Version 1.3.1 is published as [v1.3.1](https://github.com/venuspcs/social-media-signature/releases/tag/v1.3.1).
+Pick the zip that matches your browser. Version 1.4.4 is published as [v1.4.4](https://github.com/venuspcs/social-media-signature/releases/tag/v1.4.4).
 
 | Browser | File |
 | --- | --- |
-| Chrome, Edge, Brave, Opera, Vivaldi | [social-signature-chromium-1.3.1.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.3.1/social-signature-chromium-1.3.1.zip) |
-| Firefox | [social-signature-firefox-1.3.1.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.3.1/social-signature-firefox-1.3.1.zip) |
+| Chrome, Edge, Brave, Opera, Vivaldi | [social-signature-chromium-1.4.4.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.4.4/social-signature-chromium-1.4.4.zip) |
+| Firefox | [social-signature-firefox-1.4.4.zip](https://github.com/venuspcs/social-media-signature/releases/download/v1.4.4/social-signature-firefox-1.4.4.zip) |
 
 Use the Chromium zip for every browser in the first row. Use the Firefox zip only in Firefox. The two packages are the same tool, with the small differences each browser requires.
 
@@ -62,7 +68,7 @@ A reliable place is your Documents folder, in a folder named `social-signature`.
 
 1. **Windows.** Find the downloaded zip. Right-click it and choose **Extract All**. When Windows asks where to put the files, choose `Documents\social-signature` (create that folder if it asks). When it finishes, open the folder and confirm you can see a file named `manifest.json`.
 2. **Mac.** Double-click the zip. The Mac creates a folder next to the zip. Move that folder into Documents and name it `social-signature` if you want it easy to find. Open it and confirm `manifest.json` is inside.
-3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.3.1.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
+3. **Linux.** Right-click the zip and choose **Extract Here**, or open a terminal in the folder that contains the zip and run `unzip social-signature-chromium-1.4.4.zip -d ~/Documents/social-signature` (use the Firefox filename if that is the file you downloaded). Open the new folder and confirm `manifest.json` is inside.
 
 The folder you will point the browser at is the one that contains `manifest.json` directly, along with `popup.html` and `content.js`. If you see only another zip or a single inner folder, open that inner folder until `manifest.json` is in front of you.
 
@@ -90,7 +96,7 @@ Then go to [Set it up](#set-it-up). Tabs that were already open on a supported s
 
 A listing on [addons.mozilla.org](https://addons.mozilla.org/) is being prepared. Until that is approved, Firefox can run a temporary copy. Firefox 140 or newer is required.
 
-1. Download [`social-signature-firefox-1.3.1.zip`](https://github.com/venuspcs/social-media-signature/releases/download/v1.3.1/social-signature-firefox-1.3.1.zip) from the [v1.3.1 release](https://github.com/venuspcs/social-media-signature/releases/tag/v1.3.1) and unzip it using the steps above. Remember which folder holds `manifest.json`.
+1. Download [`social-signature-firefox-1.4.4.zip`](https://github.com/venuspcs/social-media-signature/releases/download/v1.4.4/social-signature-firefox-1.4.4.zip) from the [v1.4.4 release](https://github.com/venuspcs/social-media-signature/releases/tag/v1.4.4) and unzip it using the steps above. Remember which folder holds `manifest.json`.
 2. Paste `about:debugging#/runtime/this-firefox` into the address bar and press Enter.
 3. Click **Load Temporary Add-on**.
 4. Open the unzipped Firefox folder and select the file `manifest.json`.
@@ -104,7 +110,7 @@ Chrome settings and Firefox settings are separate. Signing in to Chrome does not
 
 Click the toolbar icon to open the small popup. That window is enough to turn the tool on, pick sites, and type a signature. Click **Options** in the popup for the full page, where every setting lives.
 
-Changes save on their own. The options page says **Saved** at the bottom when a change sticks. Each signature box can be up to 1,500 characters. If a save fails, shorten the signature and try again. If several long signatures do not fit in browser sync, they stay on this device only, and the options page says so. They are not cut off to make them fit.
+Changes save on their own. The options page says **Up to date** at the bottom when a change sticks. Each signature box can be up to 1,500 characters. If a save fails, shorten the signature and try again. If several long signatures do not fit in browser sync, they stay on this device only, and the options page says so. They are not cut off to make them fit.
 
 If you are signed in to the same Chrome profile on another computer, and Chrome sync is on, these settings copy to that computer. Edge, Brave, Opera, Vivaldi, and Firefox each keep their own copy. They do not share the Chrome copy.
 
@@ -180,7 +186,7 @@ The note is on the page only. The text of your post is not saved.
 
 Turn it on when you want to drop the signature into the box yourself and send later. The extension does not press Post for you.
 
-**Alt+Shift+O** turns the whole extension on or off. That one is always active. It flips the same master switch as the popup and updates the ON/OFF badge.
+**Alt+Shift+O** turns the whole extension on or off. It flips the same master switch as the popup and updates the ON/OFF badge. Chrome can leave the suggested Alt+Shift+O unassigned when another extension or the browser already uses those keys, and an unassigned shortcut does nothing. If the options page says the on/off shortcut is not assigned, set the keys at `chrome://extensions/shortcuts`.
 
 To use different keys, open your browser’s extension shortcut settings and change the command. Chrome: `chrome://extensions/shortcuts`. Edge: `edge://extensions/shortcuts`. Brave: `brave://extensions/shortcuts`. Opera: `opera://extensions/shortcuts`. Vivaldi: `vivaldi://extensions/shortcuts`. Firefox: open `about:addons`, click the gear, then **Manage Extension Shortcuts**. The options page prints those paths because it cannot open them for you.
 
@@ -262,7 +268,7 @@ Lines from the tool start with `[Social Media Signature]`. They name the site ad
 
 ### Read the always-on `[SMS]` lines
 
-Version 1.3.1 prints short `[SMS]` lines to the Console on its own, with no setting to turn on. Open the developer tools (**F12**), click **Console**, and type `SMS` in the filter box. The `startup` line shows whether the site is on and how long the signature is. The `submit` line shows whether the composer was treated as a reply, the site choice, and the decision. If it says `not-a-reply`, you are in a new post or another composer the tool does not sign. The `guard` line shows what happened to the signature and whether the reply went out as you wrote it. None of these lines contain the words of your post.
+When **Debug log** is on, version 1.4.4 prints short `[SMS]` lines to the Console. Open the developer tools (**F12**), click **Console**, and type `SMS` in the filter box. The `startup` line shows whether the site is on and how long the signature is. The `submit` line shows whether the composer was treated as a reply, the site choice, and the decision. If it says `not-a-reply`, you are in a new post or another composer the tool does not sign. The `guard` line shows what happened to the signature and whether the reply went out as you wrote it. None of these lines contain the words of your post.
 
 ### Ask for help
 
@@ -292,12 +298,11 @@ On a site you have turned on, the extension reads the text already in the writin
 
 ## Credit
 
-Built by Richard Dennis Colbert Jr. ([@VeteranPrepper](https://x.com/VeteranPrepper)), a disabled Navy vet.
+Richard Dennis Colbert Jr. ([@VeteranPrepper](https://x.com/VeteranPrepper)), a disabled Navy vet, builds Social Media Signature Tool.
 
-- Blog: [disablednavyvet.blogspot.com](https://disablednavyvet.blogspot.com)
-- GitHub Sponsors: [github.com/sponsors/venuspcs](https://github.com/sponsors/venuspcs)
+- Website: [www.veteranprepper.org](https://www.veteranprepper.org)
 
-If this helps you, that suits him just fine. Sponsors and donations are welcome and never required.
+Social Media Signature Tool is free. [Why it's free](https://www.veteranprepper.org/p/why-its-free.html).
 
 ## License
 

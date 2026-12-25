@@ -1,0 +1,128 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>mock x</title>
+<style>
+.ov { position:absolute; background:#222; color:#fff; border-radius:12px; padding:2px 8px; font:14px sans-serif; }
+#reminder-layer { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:center; justify-content:center; z-index:50; }
+#reminder { background:#000; color:#fff; border-radius:16px; padding:24px; width:320px; font-family:sans-serif; }
+#reminder .rb { display:block; width:100%; border-radius:999px; padding:12px; margin-top:12px; font-size:16px; font-weight:bold; cursor:pointer; }
+#reminder .add { background:#fff; color:#000; border:0; }
+#reminder .later { background:transparent; color:#fff; border:1px solid #555; }
+</style></head><body>
+<article data-testid="tweet"><div>Original post</div></article>
+<section id="composer">
+  <div data-testid="tweetTextarea_0" style="border:1px solid #888">
+    <div id="ed" contenteditable="true" role="textbox" aria-label="Post text" data-testid="tweetTextarea_0_inner" style="min-height:40px;width:400px"></div>
+    <div class="public-DraftEditorPlaceholder-root" id="ph">Post your reply</div>
+  </div>
+  <div id="media"></div>
+  <input data-testid="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple style="display:none">
+  <button data-testid="tweetButtonInline" type="button" id="reply">Reply</button>
+</section>
+<script>
+window.__submitted = []; window.__files = []; window.__changes = 0; window.__replyPresses = 0; window.__reminderShown = 0; window.__notThisTime = 0;
+var params = new URLSearchParams(location.search);
+var ui = params.get("ui") || "";          // "" legacy 1.4.1 mock, "real" = Richard's screenshot layout, "editonly"
+var reminderOn = params.get("reminder") !== "0";
+var ed = document.getElementById("ed");
+var btn = document.getElementById("reply");
+function refresh() { btn.disabled = !ed.innerText.trim() && !window.__files.length; document.getElementById("ph").style.display = ed.innerText.trim() ? "none" : ""; }
+ed.addEventListener("input", refresh);
+document.addEventListener("click", function (e) { window.__clicks = (window.__clicks||0)+1; }, true);
+function doPost() {
+  window.__submitted.push({ text: ed.innerText, files: window.__files.map(function (f) { return f.name + ":" + f.type + ":" + f.size; }), alts: window.__files.map(function (f) { return f.alt || ""; }) });
+  if (ui) { ed.innerHTML = ""; document.getElementById("media").innerHTML = ""; window.__files = []; refresh(); }
+}
+function missingAlt() { return reminderOn && window.__files.length && window.__files.some(function (f) { return !f.alt; }); }
+btn.addEventListener("click", function () {
+  window.__replyPresses++;
+  if (ui && missingAlt()) { showReminder(); return; }
+  doPost();
+});
+ed.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { window.__replyPresses++; if (ui && missingAlt()) { showReminder(); return; } doPost(); } });
+var fi = document.querySelector("[data-testid=fileInput]");
+function addFiles(list) {
+  Array.prototype.forEach.call(list, function (f) {
+    window.__files.push(f);
+    var url = URL.createObjectURL(f);
+    var box = document.createElement("div"); box.setAttribute("data-testid", "attachments");
+    var frame = document.createElement("div"); frame.style.position = "relative"; frame.style.display = "inline-block";
+    var img = document.createElement("img"); img.src = url; img.width = 160;
+    frame.append(img);
+    if (ui) {
+      var edit = document.createElement("div"); edit.className = "ov"; edit.setAttribute("role", "button"); edit.setAttribute("aria-label", "Edit media"); edit.textContent = "Edit";
+      edit.style.left = "6px"; edit.style.bottom = "6px";
+      edit.addEventListener("click", function () { window.__editPressed = (window.__editPressed||0)+1; });
+      var rm = document.createElement("div"); rm.className = "ov"; rm.setAttribute("role", "button"); rm.setAttribute("aria-label", "Remove media"); rm.textContent = "\u2715";
+      rm.style.right = "6px"; rm.style.top = "6px";
+      rm.addEventListener("click", function () { box.remove(); window.__files = []; refresh(); });
+      frame.append(edit, rm);
+      box.append(frame);
+      var tag = document.createElement("div"); tag.setAttribute("role", "button"); tag.textContent = "Tag people";
+      box.append(tag);
+      if (ui === "badge") {
+        var alt = document.createElement("div"); alt.className = "ov"; alt.setAttribute("role", "button"); alt.textContent = "+ALT";
+        alt.style.left = "6px"; alt.style.top = "6px";
+        alt.addEventListener("click", function () { openAlt(f, "1"); });
+        frame.append(alt);
+      }
+    } else {
+      var rm2 = document.createElement("button"); rm2.type = "button"; rm2.setAttribute("aria-label", "Remove media"); rm2.textContent = "x";
+      rm2.addEventListener("click", function () { box.remove(); window.__files = []; refresh(); });
+      box.append(img, rm2);
+    }
+    var altMode = params.get("alt");
+    if (!ui && altMode && altMode !== "missing") {
+      var ad = document.createElement("div"); ad.setAttribute("role", "button"); ad.setAttribute("aria-label", "Add description"); ad.textContent = "Add description";
+      ad.addEventListener("click", function () { openAlt(f, altMode); });
+      box.append(ad);
+    }
+    document.getElementById("media").append(box);
+  });
+  refresh();
+}
+fi.addEventListener("change", function () { window.__changes++; setTimeout(function () { addFiles(fi.files); }, 300); });
+ed.addEventListener("paste", function (e) { if (e.clipboardData && e.clipboardData.files.length) { window.__pastes = (window.__pastes||0)+1; addFiles(e.clipboardData.files); } });
+window.__alts = [];
+function openAlt(f, mode, after) {
+  var dlg = document.createElement("div"); dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true"); dlg.id = "altdlg";
+  dlg.style.cssText = "position:fixed;inset:10%;background:#111;color:#fff;z-index:60";
+  var h = document.createElement("h2"); h.textContent = mode === "desc" ? "Edit media" : "Description";
+  var sub = null;
+  if (mode === "desc") { sub = document.createElement("div"); sub.textContent = "Description"; }
+  var ta = document.createElement("textarea"); ta.setAttribute("aria-label", "Image description"); if (f.alt) ta.value = f.alt;
+  var save = document.createElement("div"); save.setAttribute("role", "button"); save.textContent = mode === "desc" ? "Save" : "Save";
+  var close = document.createElement("div"); close.setAttribute("role", "button"); close.setAttribute("aria-label", "Close"); close.textContent = "X";
+  close.addEventListener("click", function () { if (mode !== "stuck") { dlg.remove(); if (mode === "route") history.back(); } });
+  save.addEventListener("click", function () {
+    window.__alts.push(ta.value); f.alt = ta.value;
+    if (mode !== "stuck") { dlg.remove(); if (mode === "route") history.back(); if (after) after(); }
+  });
+  if (sub) dlg.append(h, sub, ta, save, close); else dlg.append(h, ta, save, close);
+  document.body.appendChild(dlg);
+  if (mode === "route") history.pushState({}, "", "/compose/post/media");
+}
+function showReminder() {
+  if (document.getElementById("reminder-layer")) return;
+  window.__reminderShown++;
+  var layer = document.createElement("div"); layer.id = "reminder-layer";
+  var m = document.createElement("div"); m.id = "reminder"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "rh");
+  var icon = document.createElement("div"); icon.textContent = "\u267F"; icon.setAttribute("aria-hidden", "true");
+  var h = document.createElement("h2"); h.id = "rh"; h.textContent = "Don\u2019t forget to make your image accessible";
+  var p1 = document.createElement("p"); p1.textContent = "Good image descriptions are concise yet detailed. Be sure to summarize or write out any text in the image itself.";
+  var p2 = document.createElement("p"); p2.textContent = "Your description makes X accessible to people with disabilities, and everyone who wants more context.";
+  var p3 = document.createElement("p"); p3.textContent = "You can turn off this reminder in Accessibility Settings.";
+  var add = document.createElement("button"); add.type = "button"; add.className = "rb add"; add.textContent = "Add description";
+  var later = document.createElement("button"); later.type = "button"; later.className = "rb later"; later.textContent = "Not this time";
+  add.addEventListener("click", function () {
+    if (params.get("dialog") === "fail") return;
+    var f = window.__files[0];
+    layer.remove();
+    openAlt(f, params.get("altview") === "route" ? "route" : "desc");
+  });
+  later.addEventListener("click", function () { window.__notThisTime++; layer.remove(); doPost(); });
+  m.append(icon, h, p1, p2, p3, add, later);
+  layer.append(m);
+  document.body.appendChild(layer);
+}
+window.__addUserFile = function () { addFiles([new File(["user"], "user.png", { type: "image/png" })]); };
+refresh();
+</script></body></html>

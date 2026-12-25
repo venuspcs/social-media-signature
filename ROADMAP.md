@@ -4,7 +4,7 @@ Social Media Signature is a free browser extension that adds your signature to t
 
 ## Where it stands
 
-**Version 1.3.1 is out** (11 December 2026). It signs comments and replies on 10 sites: Facebook, Instagram, LinkedIn, Nextdoor, Pickax, Threads, TikTok, Truth Social, X and YouTube. You can get it on the [Chrome Web Store](https://chromewebstore.google.com/detail/kpipechijjmkkkokbbnkffchemgifmjj), or as zip files for Chrome, Edge, Brave, Opera, Vivaldi and Firefox from the [releases page](https://github.com/venuspcs/social-media-signature/releases/latest).
+**Version 1.4.4 is out** (25 December 2026). It signs comments and replies on 10 sites: Facebook, Instagram, LinkedIn, Nextdoor, Pickax, Threads, TikTok, Truth Social, X and YouTube. You can get it on the [Chrome Web Store](https://chromewebstore.google.com/detail/kpipechijjmkkkokbbnkffchemgifmjj), or as zip files for Chrome, Edge, Brave, Opera, Vivaldi and Firefox from the [releases page](https://github.com/venuspcs/social-media-signature/releases/latest).
 
 ## Next
 
@@ -18,4 +18,4 @@ Social Media Signature is a free browser extension that adds your signature to t
 
 ## How you can help
 
-Open an issue to ask for a site, or to say a site stopped working. Pull requests are welcome. The extension is free and it stays free. If it helps you, you can support it at [github.com/sponsors/venuspcs](https://github.com/sponsors/venuspcs).
+Open an issue to ask for a site, or to say a site stopped working. Pull requests are welcome. The extension is free and it stays free. [Why it's free](https://www.veteranprepper.org/p/why-its-free.html).

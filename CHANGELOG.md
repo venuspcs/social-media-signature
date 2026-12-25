@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.4
+
+- Link guard: when a comment or reply carries a link that is not part of your signature, the signature text, picture, and image description stay out, so that link keeps its preview card. Links you type or paste count, including a bare domain such as example.com. @mentions and #hashtags do not count.
+- If the signature is already in the draft when such a link shows up, the signature text and picture come back out, and your own text and pictures stay. Delete the link before you send, and the signature and picture come back.
+- The options page says when Chrome leaves the on/off shortcut unassigned, and points to `chrome://extensions/shortcuts` so you can set Alt+Shift+O or other keys.
+- Signature picture: add one picture for all sites, or a different picture for each site. On X, the picture gets the image description you save beside it.
+- On Facebook, the signature picture goes in once you type in a comment box, so the comment posts with both your text and the picture.
+
 ## 1.3.1
 
 - Replies and comments only. New top-level posts are never signed.

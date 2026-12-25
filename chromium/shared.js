@@ -3,7 +3,8 @@
    Classic script: content pages, options, popup, and importScripts() in the
    Chromium service worker all see globalThis.SMS. */
 (function (root) {
-  var VERSION = "1.3.1";
+  var VERSION = "";
+  try { VERSION = root.chrome.runtime.getManifest().version; } catch (err) { VERSION = ""; }
   var SETTINGS_KEY = "settings";
   var LOCAL_SIGNATURES_KEY = "sms-signatures";
   var SIGNATURE_MAX = 1500;
@@ -532,12 +533,196 @@
     return note;
   }
 
+
+  /* ---- Link guard (1.4.4) ----
+     A draft that already carries a link to somewhere else keeps that link's
+     preview card: no signature text, image, or image description is added.
+     Links that are part of the signature itself do not count. Mentions and
+     hashtags are not links. All of this is pure text work so Node tests can
+     cover it without a browser; content.js only supplies the draft text and
+     any link hrefs the editor splits across elements. */
+  var LINK_TLDS = {};
+  ("com net org io co ai app dev site online xyz info biz me tv cc gov edu mil int name pro " +
+   "gg fm am to ly sh vc blog news art store shop tech live world today agency company network " +
+   "systems solutions digital media design studio group team zone city land life fun club top vip " +
+   "us uk ca de fr jp au nz ie nl es it se no fi dk be ch at pl br mx in za kr tw hk sg").split(" ")
+    .forEach(function (tld) { LINK_TLDS[tld] = true; });
+
+  function trimUrlToken(raw) {
+    var token = String(raw || "").replace(/[\u200b-\u200d\ufeff]/g, "");
+    token = token.replace(/^[([{"'<]+/, "");
+    var changed = true;
+    while (changed && token) {
+      changed = false;
+      if (/[.,;:!?'"\u2019\u201d]$/.test(token)) { token = token.slice(0, -1); changed = true; }
+      var pairs = { ")": "(", "]": "[", "}": "{" };
+      var last = token.charAt(token.length - 1);
+      if (pairs[last] && token.split(last).length > token.split(pairs[last]).length) {
+        token = token.slice(0, -1);
+        changed = true;
+      }
+    }
+    return token;
+  }
+
+  /* One comparable key per link: scheme and a leading www. never matter,
+     tracking parameters and fragments never matter, the path does. */
+  function normalizeUrlKey(raw) {
+    var token = trimUrlToken(raw);
+    if (!token) return "";
+    token = token.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^\/\//, "");
+    var hash = token.indexOf("#");
+    if (hash >= 0) token = token.slice(0, hash);
+    var query = "";
+    var q = token.indexOf("?");
+    if (q >= 0) { query = token.slice(q + 1); token = token.slice(0, q); }
+    var slash = token.indexOf("/");
+    var host = (slash >= 0 ? token.slice(0, slash) : token).toLowerCase();
+    var path = slash >= 0 ? token.slice(slash) : "";
+    host = host.replace(/:\d+$/, "").replace(/^www\./, "").replace(/\.$/, "");
+    if (!host || host.indexOf(".") < 0 || /[^a-z0-9.-]/.test(host)) return "";
+    path = path.replace(/\/+$/, "");
+    var kept = query.split("&").filter(function (pair) {
+      return pair && !/^(utm_|fbclid|gclid|mc_|ref$)/i.test(pair);
+    }).sort();
+    return host + path + (kept.length ? "?" + kept.join("&") : "");
+  }
+
+  function isBareDomain(token) {
+    var host = token.split(/[/?#]/)[0].replace(/:\d+$/, "").toLowerCase();
+    var labels = host.split(".");
+    if (labels.length < 2) return false;
+    for (var i = 0; i < labels.length; i += 1) {
+      if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(labels[i])) return false;
+    }
+    var tld = labels[labels.length - 1];
+    if (LINK_TLDS[tld]) return true;
+    /* An unknown ending only counts with a path after it, so a file name or
+       a version number in plain text never reads as a link. */
+    return /^[a-z]{2,}$/.test(tld) && /\/\S/.test(token);
+  }
+
+  /* Every link in a piece of text, as normalized keys. A link only counts at
+     the start of the text or after space or opening punctuation, so an
+     address like name@example.com, a mention, and a hashtag never match.
+     Editors that split a link across elements hand the joined text here, and
+     a link broken by a line break right after a dot is rejoined first. */
+  function extractUrlKeys(text) {
+    var joined = String(text || "")
+      .replace(/[\u200b-\u200d\ufeff]/g, "")
+      .replace(/\u00a0/g, " ")
+      .replace(/([a-z0-9-]+\.)\n([a-z]{2,}(?:\/[^\s<>"']*)?)/gi, "$1$2");
+    var keys = [];
+    var seen = {};
+    var pattern = /(^|[\s([{"'<])((?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s<>"']*)?)/gi;
+    var match;
+    while ((match = pattern.exec(joined))) {
+      var token = trimUrlToken(match[2]);
+      if (!token) continue;
+      if (!/^(https?:\/\/|www\.)/i.test(token) && !isBareDomain(token)) continue;
+      var key = normalizeUrlKey(token);
+      if (key && !seen[key]) { seen[key] = true; keys.push(key); }
+    }
+    return keys;
+  }
+
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  /* The draft with a trailing signature taken off, plus whether one is
+     there. Rich editors flatten line breaks, so the signature also matches
+     with any run of whitespace between its words. Only the signature and
+     the separator in front of it come off; the user's own text stays. */
+  function stripSignature(body, signature) {
+    var text = String(body == null ? "" : body).replace(/\u00a0/g, " ");
+    var sig = String(signature || "").replace(/\u00a0/g, " ").trim();
+    if (!sig) return { text: text, removed: false };
+    var trimmed = text.replace(/\s+$/, "");
+    if (trimmed.endsWith(sig)) {
+      var exactPrefix = trimmed.slice(0, trimmed.length - sig.length).replace(/[ \t]+$/, "");
+      /* An em-dash separator sits on the same line in front of the
+         signature; it comes off with it. A dash on its own line is the
+         user's text and stays. */
+      exactPrefix = exactPrefix.replace(/[^\n][ \t]+[\u2014\u2013-][ \t]*$/, function (m) { return m.charAt(0); });
+      return { text: exactPrefix.replace(/\s+$/, ""), removed: true };
+    }
+    var loose = new RegExp("(?:^|\\s)" + sig.split(/\s+/).map(escapeRegExp).join("\\s+") + "\\s*$");
+    var found = loose.exec(trimmed);
+    if (found && collapsed(trimmed.slice(found.index)) === collapsed(sig)) {
+      var loosePrefix = trimmed.slice(0, found.index).replace(/[^\n][ \t]+[\u2014\u2013-][ \t]*$/, function (m) { return m.charAt(0); });
+      return { text: loosePrefix.replace(/\s+$/, ""), removed: true };
+    }
+    /* 1.4.4 review fix: the signature can sit before text the user adds after
+       it (a link typed or pasted at the end). Find the last whole signature
+       that has text after it, where that trailing text carries a link, and
+       take out just the signature and the separator in front of it. */
+    var words = sig.split(/\s+/).map(escapeRegExp).join("\\s+");
+    var inner = new RegExp("(^|\\s)(" + words + ")(?=\\s|$)", "g");
+    var hit = null;
+    var m;
+    while ((m = inner.exec(text))) {
+      var start = m.index + m[1].length;
+      var end = start + m[2].length;
+      var tail = text.slice(end);
+      if (collapsed(m[2]) !== collapsed(sig)) continue;
+      if (!tail.trim()) continue;
+      if (!extractUrlKeys(tail).length) continue;
+      hit = { start: start, end: end };
+    }
+    if (hit) {
+      var before = text.slice(0, hit.start).replace(/[ \t]+$/, "");
+      before = before.replace(/[^\n][ \t]+[\u2014\u2013-][ \t]*$/, function (mm) { return mm.charAt(0); });
+      before = before.replace(/\s+$/, "");
+      var after = text.slice(hit.end).replace(/^[ \t]+/, "").replace(/^\n+/, "");
+      var joined = before && after.trim() ? before + "\n" + after : (before || after);
+      if (before && after.trim() && !/\n$/.test(text.slice(0, hit.start)) ) joined = before + " " + after;
+      return { text: joined.replace(/\s+$/, ""), removed: true };
+    }
+    return { text: text, removed: false };
+  }
+
+  /* Decide what a draft may carry:
+       allow             no foreign link; sign as usual
+       suppress          foreign link, no signature yet; add nothing
+       remove-signature  foreign link and the signature is already in;
+                         cleanedBody is the draft with only it taken off
+     extraUrls carries hrefs content.js reads from link elements inside the
+     composer, for links the editor shows split or shortened. */
+  function linkGuard(body, signature, extraUrls) {
+    var sig = String(signature || "").trim();
+    var stripped = stripSignature(body, sig);
+    var own = {};
+    extractUrlKeys(sig).forEach(function (key) { own[key] = true; });
+    var foreign = [];
+    var seen = {};
+    function consider(key) {
+      if (key && !own[key] && !seen[key]) { seen[key] = true; foreign.push(key); }
+    }
+    extractUrlKeys(stripped.text).forEach(consider);
+    (Array.isArray(extraUrls) ? extraUrls : []).forEach(function (href) {
+      consider(normalizeUrlKey(href));
+    });
+    var action = !foreign.length ? "allow" : stripped.removed ? "remove-signature" : "suppress";
+    return {
+      action: action,
+      foreign: foreign,
+      signaturePresent: stripped.removed,
+      cleanedBody: stripped.text
+    };
+  }
+
   function planInsertion(input) {
     var source = input || {};
     var signature = String(source.signature || "").replace(/\u00a0/g, " ").trim();
     var body = source.body == null ? "" : String(source.body);
     if (!signature) return { action: "skip", reason: "empty-signature" };
     if (!body.trim()) return { action: "skip", reason: "empty-body" };
+    var guard = linkGuard(body, signature, source.extraUrls);
+    if (guard.action === "remove-signature") {
+      return { action: "remove-signature", reason: "foreign-link", cleanedBody: guard.cleanedBody, foreign: guard.foreign };
+    }
+    if (guard.action === "suppress") return { action: "skip", reason: "foreign-link", foreign: guard.foreign };
     if (endsWithSignature(body, signature)) return { action: "skip", reason: "already-present" };
     var count = source.count || function (value) { return countLength(value, false); };
     var separatorText = separatorFor(body, source.separator, source.customSeparator);
@@ -817,6 +1002,10 @@
     shouldApply: shouldApply,
     signatureFor: signatureFor,
     planInsertion: planInsertion,
+    extractUrlKeys: extractUrlKeys,
+    normalizeUrlKey: normalizeUrlKey,
+    stripSignature: stripSignature,
+    linkGuard: linkGuard,
     countLength: countLength,
     textMatchesPlan: textMatchesPlan,
     judgeInsertion: judgeInsertion,
