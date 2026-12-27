@@ -1,5 +1,7 @@
 # Social Media Signature Tool
 
+> **[💖 Help me keep this free - Sponsor Now →](https://github.com/sponsors/venuspcs)**
+
 A free browser extension that adds a short signature when you comment or reply. You write the signature once. The extension adds it at the end when you send the comment or reply. Version 1.4.4.
 
 **Easiest install:** [Get it on the Chrome Web Store](https://chromewebstore.google.com/detail/kpipechijjmkkkokbbnkffchemgifmjj). Firefox and other browsers can use the zip files below.
